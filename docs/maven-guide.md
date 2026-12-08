@@ -294,7 +294,7 @@ For Maven repositories, this renders arguments such as:
 
 ### Independent Maven versions
 
-Migrate the reactor in a separate commit. Give each project, including the root POM, an explicit version and unique artifact ID. Pin reactor parent, dependency, and BOM references to literal versions. Configure Maven to resolve published reactor coordinates for builds and consumers. Use Maven 3.9 or later and Maven Deploy Plugin 3.x for the publishing jobs.
+Migrate the reactor in a separate commit. Give each project, including the root POM, an explicit version and unique artifact ID. Pin reactor parent references to literal versions. Dependencies and BOM imports can use a literal version or a single property declared with a literal value in the same POM's top-level `<properties>`. Keep that property out of profiles so the release tool can identify the pinned version. Configure Maven to resolve published reactor coordinates for builds and consumers. Use Maven 3.9 or later and Maven Deploy Plugin 3.x for the publishing jobs.
 
 Set `"versioningMode": "independent"` in `.changesets/config.jsonc` (or `.changesets/config.json`). This uses per-module tags and applies release versions to the selected POMs. Set `releaseVersionSuffix` if existing Maven coordinates use a qualifier such as `-RELEASE`. Existing `tagStrategy: "per-module"` configurations continue to use a shared version unless independent versioning is enabled.
 

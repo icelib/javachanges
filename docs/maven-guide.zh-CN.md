@@ -294,7 +294,7 @@ mvn javachanges:module-selector-args -Djavachanges.module=core
 
 ### Maven 模块独立定版
 
-先单独提交 POM 迁移。为根项目和每个模块声明明确的项目版本和唯一的 artifactId，把仓库内 parent、依赖和 BOM 引用固定为字面版本。配置 Maven 以解析已发布的仓库内坐标。发布作业使用 Maven 3.9 或以上版本及 Maven Deploy Plugin 3.x。
+先单独提交 POM 迁移。为根项目和每个模块声明明确的项目版本和唯一的 artifactId，仓库内的 parent 引用使用字面版本。依赖和 BOM 导入可以直接写版本，也可以引用同一 POM 顶层 `<properties>` 中的单个字面版本属性。该属性需有唯一的固定值，请避免在 profile 中覆盖。配置 Maven 以解析已发布的仓库内坐标。发布作业使用 Maven 3.9 或以上版本及 Maven Deploy Plugin 3.x。
 
 在 `.changesets/config.jsonc` 或 `.changesets/config.json` 中加入 `"versioningMode": "independent"`。独立模式使用模块 tag，并将目标版本写入选中模块的 POM。已有 Maven 版本使用 `-RELEASE` 等后缀时，同步设置 `releaseVersionSuffix`。仅设置 `tagStrategy: "per-module"` 的项目继续共享一个版本。
 
