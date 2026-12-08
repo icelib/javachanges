@@ -68,10 +68,21 @@ public final class VersionSupport {
     }
 
     public void assertReleaseTag(String tag) throws IOException {
-        String version = readRevision();
         String releaseVersion = releaseVersionFromTag(tag);
         String module = releaseModuleFromTag(tag);
         ChangesetConfigSupport.ChangesetConfig config = ChangesetConfigSupport.load(repoRoot);
+        if (config.independentVersioning()) {
+            if (module == null || !releaseVersion.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
+                throw new IllegalArgumentException("Independent Maven releases require an artifactId/vX.Y.Z tag: " + tag);
+            }
+            String version = MavenReactor.load(repoRoot).requireModule(module).version;
+            String expected = ReleaseVersionUtils.releasePublishVersion(releaseVersion, config.releaseVersionSuffix());
+            if (!version.equals(expected)) {
+                throw new IllegalStateException(ReleaseMessages.releaseTagVersionMismatch(tag, version, releaseVersion));
+            }
+            return;
+        }
+        String version = readRevision();
         String baseVersion = ReleaseVersionUtils.semanticVersion(version, config.releaseVersionSuffix());
         if (module != null) {
             assertKnownModule(repoRoot, module);

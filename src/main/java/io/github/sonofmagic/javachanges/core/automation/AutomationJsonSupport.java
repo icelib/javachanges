@@ -60,6 +60,7 @@ public final class AutomationJsonSupport {
         public String tag;
         public String tagStrategy;
         public List<String> tags;
+        public Map<String, String> publishTargets;
         public String releaseNotesFile;
         public String projectId;
         public boolean execute;
@@ -84,6 +85,9 @@ public final class AutomationJsonSupport {
             payload.put("tag", tag);
             payload.put("tagStrategy", tagStrategy);
             payload.put("tags", tags == null ? null : new ArrayList<String>(tags));
+            if (publishTargets != null) {
+                payload.put("publishTargets", new LinkedHashMap<String, String>(publishTargets));
+            }
             payload.put("releaseNotesFile", releaseNotesFile);
             payload.put("projectId", projectId);
             payload.put("execute", Boolean.valueOf(execute));

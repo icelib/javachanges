@@ -71,7 +71,7 @@ public final class ReleaseModuleUtils {
     }
 
     public static String releaseVersionFromTag(String tag) {
-        if (tag.startsWith("v")) {
+        if (tag.startsWith("v") && tag.indexOf('/') < 0) {
             return tag.substring(1);
         }
         int separator = tag.lastIndexOf("/v");
@@ -82,7 +82,7 @@ public final class ReleaseModuleUtils {
     }
 
     public static String releaseModuleFromTag(String tag) {
-        if (tag.startsWith("v")) {
+        if (tag.startsWith("v") && tag.indexOf('/') < 0) {
             return null;
         }
         int separator = tag.lastIndexOf("/v");

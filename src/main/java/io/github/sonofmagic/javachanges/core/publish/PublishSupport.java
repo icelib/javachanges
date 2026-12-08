@@ -10,6 +10,7 @@ import io.github.sonofmagic.javachanges.core.SnapshotVersionMode;
 import io.github.sonofmagic.javachanges.core.VersionSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
 import io.github.sonofmagic.javachanges.core.automation.ReleaseNotesGenerator;
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 
 import java.io.IOException;
 import java.io.PrintStream;
@@ -35,6 +36,10 @@ public final class PublishSupport {
     }
 
     public void preflight(PublishRequest request) throws IOException, InterruptedException {
+        if (ChangesetConfigSupport.load(repoRoot).independentVersioning()) {
+            new IndependentMavenPublisher(repoRoot, runtime, versionSupport, out).run(request, true);
+            return;
+        }
         PublishPlanSupport.PublishTarget publishTarget = planSupport.resolvePublishTarget(request);
         AutomationJsonSupport.AutomationReport report = planSupport.buildReport("preflight", request, publishTarget);
         preflight(request, publishTarget, report);
@@ -44,6 +49,10 @@ public final class PublishSupport {
     }
 
     public void publish(PublishRequest request) throws IOException, InterruptedException {
+        if (ChangesetConfigSupport.load(repoRoot).independentVersioning()) {
+            new IndependentMavenPublisher(repoRoot, runtime, versionSupport, out).run(request, false);
+            return;
+        }
         PublishPlanSupport.PublishTarget publishTarget = planSupport.resolvePublishTarget(request);
         AutomationJsonSupport.AutomationReport report = planSupport.buildReport("publish", request, publishTarget);
         preflight(request, publishTarget, report);

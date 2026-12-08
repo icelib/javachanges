@@ -292,6 +292,16 @@ For Maven repositories, this renders arguments such as:
 -pl :core -am
 ```
 
+### Independent Maven versions
+
+Migrate the reactor in a separate commit. Give each project, including the root POM, an explicit version and unique artifact ID. Pin reactor parent, dependency, and BOM references to literal versions. Configure Maven to resolve published reactor coordinates for builds and consumers. Use Maven 3.9 or later and Maven Deploy Plugin 3.x for the publishing jobs.
+
+Set `"versioningMode": "independent"` in `.changesets/config.jsonc` (or `.changesets/config.json`). This uses per-module tags and applies release versions to the selected POMs. Set `releaseVersionSuffix` if existing Maven coordinates use a qualifier such as `-RELEASE`. Existing `tagStrategy: "per-module"` configurations continue to use a shared version unless independent versioning is enabled.
+
+Changesets use artifact IDs. For example, a `minor` entry for `components-bom` advances it from `1.2.2-RELEASE` to `1.3.0-RELEASE` and creates `components-bom/v1.3.0`. The GitLab release MR commits `.changesets/release-state.json` automatically, and the tag job reads it from the merged commit. With multiple targets, use the plan's `releaseTargets` array for per-module versions and tags.
+
+A release tag deploys only the named module and retains the pinned Maven versions for its parent and dependencies. Publish a new upstream version first if a downstream module has explicitly moved its references. On the snapshot branch, `publish` selects modules named in pending changesets or already using a snapshot version. Use `--module <artifactId>` to narrow the selection. Both snapshot modes rewrite references matching selected modules' current reactor coordinates in a temporary checkout. Other references keep their pinned coordinates. Deploy and resolve repositories use the existing Maven environment variables.
+
 ## 7. CI release-plan automation
 
 GitHub Actions and GitLab CI can run the same planning commands as local usage.

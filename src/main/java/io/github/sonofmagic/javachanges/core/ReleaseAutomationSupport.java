@@ -12,6 +12,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
+import io.github.sonofmagic.javachanges.core.plan.IndependentReleaseState;
 import io.github.sonofmagic.javachanges.core.plan.ReleasePlan;
 import io.github.sonofmagic.javachanges.core.plan.ReleasePlanner;
 import io.github.sonofmagic.javachanges.core.plan.RepoFiles;
@@ -28,10 +29,14 @@ public final class ReleaseAutomationSupport {
     }
 
     public ReleaseDescriptor descriptorFromPlan(ReleasePlan plan) {
-        return new ReleaseDescriptor(plan.getReleaseVersion(), plan.getTagStrategy(), plan.getReleaseTargets());
+        return new ReleaseDescriptor(plan.getReleaseVersion(), plan.getTagStrategy(), plan.getReleaseTargets(),
+            plan.independentVersioning());
     }
 
     public ReleaseDescriptor descriptorFromManifest() throws IOException {
+        if (RepoFiles.readChangesetConfig(repoRoot).independentVersioning()) {
+            return independentDescriptor();
+        }
         JsonNode manifest = readManifest();
         String releaseVersion = requiredText(manifest, "releaseVersion");
         ReleaseTagStrategy tagStrategy = ReleaseTagStrategy.parse(textOrNull(manifest.get("tagStrategy")),
@@ -46,6 +51,9 @@ public final class ReleaseAutomationSupport {
             return descriptorFromPlan(plan);
         }
         ChangesetConfigSupport.ChangesetConfig config = RepoFiles.readChangesetConfig(repoRoot);
+        if (config.independentVersioning()) {
+            return independentDescriptor();
+        }
         String releaseVersion = ReleaseVersionUtils.semanticVersion(
             BuildModelSupport.readRevision(repoRoot), config.releaseVersionSuffix());
         if (config.tagStrategy() == ReleaseTagStrategy.PER_MODULE) {
@@ -53,6 +61,15 @@ public final class ReleaseAutomationSupport {
         }
         return new ReleaseDescriptor(releaseVersion, config.tagStrategy(),
             Collections.singletonList(new ReleasePlan.ReleaseTarget(null, "v" + releaseVersion)));
+    }
+
+    private ReleaseDescriptor independentDescriptor() throws IOException {
+        List<ReleasePlan.ReleaseTarget> targets = new ArrayList<ReleasePlan.ReleaseTarget>();
+        for (String tag : IndependentReleaseState.validatedTags(repoRoot)) {
+            targets.add(new ReleasePlan.ReleaseTarget(ReleaseModuleUtils.releaseModuleFromTag(tag), tag));
+        }
+        String version = targets.size() == 1 ? ReleaseModuleUtils.releaseVersionFromTag(targets.get(0).tag) : null;
+        return new ReleaseDescriptor(version, ReleaseTagStrategy.PER_MODULE, targets, true);
     }
 
     public String releaseVersionFromManifest() throws IOException {
@@ -84,8 +101,15 @@ public final class ReleaseAutomationSupport {
         public final String releaseVersion;
         public final ReleaseTagStrategy tagStrategy;
         public final List<ReleasePlan.ReleaseTarget> releaseTargets;
+        private final boolean independent;
 
         ReleaseDescriptor(String releaseVersion, ReleaseTagStrategy tagStrategy, List<ReleasePlan.ReleaseTarget> releaseTargets) {
+            this(releaseVersion, tagStrategy, releaseTargets, false);
+        }
+
+        private ReleaseDescriptor(String releaseVersion, ReleaseTagStrategy tagStrategy,
+                                  List<ReleasePlan.ReleaseTarget> releaseTargets, boolean independent) {
+            this.independent = independent;
             this.releaseVersion = releaseVersion;
             this.tagStrategy = tagStrategy;
             this.releaseTargets = Collections.unmodifiableList(new ArrayList<ReleasePlan.ReleaseTarget>(releaseTargets));
@@ -97,15 +121,22 @@ public final class ReleaseAutomationSupport {
         }
 
         public String commitMessage() {
-            return "chore(release): apply changesets for v" + releaseVersion;
+            return "chore(release): apply changesets for " + releaseLabel();
         }
 
         public String githubPullRequestTitle() {
-            return "chore(release): v" + releaseVersion;
+            return "chore(release): " + releaseLabel();
         }
 
         public String gitlabMergeRequestTitle() {
-            return "chore(release): release v" + releaseVersion;
+            return "chore(release): release " + releaseLabel();
+        }
+
+        private String releaseLabel() {
+            if (!independent) {
+                return "v" + releaseVersion;
+            }
+            return releaseTargets.size() == 1 ? releaseTargets.get(0).tag : releaseTargets.size() + " Maven modules";
         }
 
         public String wholeRepoTagName() {
@@ -153,7 +184,7 @@ public final class ReleaseAutomationSupport {
         }
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("releaseVersion", release.releaseVersion);
-        payload.put("nextSnapshotVersion", BuildModelSupport.readRevision(repoRoot));
+        payload.put("nextSnapshotVersion", release.independent ? null : BuildModelSupport.readRevision(repoRoot));
         payload.put("releaseLevel", null);
         payload.put("tagStrategy", release.tagStrategy.id);
         payload.put("tags", release.tagNames());

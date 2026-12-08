@@ -2,6 +2,7 @@ package io.github.sonofmagic.javachanges.core.plan;
 
 import io.github.sonofmagic.javachanges.core.ChangesetPaths;
 import io.github.sonofmagic.javachanges.core.BuildModelSupport;
+import io.github.sonofmagic.javachanges.core.MavenReactor;
 import io.github.sonofmagic.javachanges.core.ReleasePlanVersionMode;
 import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseVersionUtils;
@@ -15,7 +16,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,12 +39,24 @@ final class ReleasePlanFiles {
 
     static void applyPlan(Path repoRoot, ReleasePlan plan, boolean writeReleasePlanFiles) throws IOException {
         ChangesetConfigSupport.ChangesetConfig config = ChangesetConfigSupport.load(repoRoot);
-        String appliedVersion = plan.hasPendingChangesets()
-            && config.releasePlanVersionMode() == ReleasePlanVersionMode.RELEASE
-            ? ReleaseVersionUtils.releasePublishVersion(plan.getReleaseVersion(), config.releaseVersionSuffix())
-            : plan.getNextSnapshotVersion();
-        updateRootRevision(repoRoot, appliedVersion);
-        updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
+        if (plan.independentVersioning()) {
+            if (!plan.hasPendingChangesets()) {
+                return;
+            }
+            Map<String, String> versions = new LinkedHashMap<String, String>();
+            for (ReleasePlan.ReleaseTarget target : plan.getReleaseTargets()) {
+                versions.put(target.module, target.version);
+            }
+            MavenReactor.load(repoRoot).writeVersions(versions);
+            IndependentReleaseState.write(repoRoot, plan);
+        } else {
+            String appliedVersion = plan.hasPendingChangesets()
+                && config.releasePlanVersionMode() == ReleasePlanVersionMode.RELEASE
+                ? ReleaseVersionUtils.releasePublishVersion(plan.getReleaseVersion(), config.releaseVersionSuffix())
+                : plan.getNextSnapshotVersion();
+            updateRootRevision(repoRoot, appliedVersion);
+            updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
+        }
         updateChangelog(repoRoot.resolve("CHANGELOG.md"), plan);
         Path releasePlanJson = repoRoot.resolve(ChangesetPaths.DIR).resolve(ChangesetPaths.RELEASE_PLAN_JSON);
         Path releasePlanMarkdown = repoRoot.resolve(ChangesetPaths.DIR).resolve(ChangesetPaths.RELEASE_PLAN_MD);
@@ -99,7 +114,7 @@ final class ReleasePlanFiles {
             ? Files.readAllLines(changelogPath, StandardCharsets.UTF_8)
             : defaultChangelogLines();
 
-        String heading = "## " + plan.getReleaseVersion() + " - ";
+        String heading = "## " + plan.changelogVersion() + " - ";
         for (String line : existing) {
             if (line.startsWith(heading)) {
                 return;

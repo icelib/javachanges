@@ -439,7 +439,7 @@ final class NextCommand extends AbstractCliCommand {
         out().println();
         if (plan.hasPendingChangesets()) {
             out().println(ReleaseMessages.pendingChangesets() + ": " + plan.getChangesetCount());
-            out().println(ReleaseMessages.plannedRelease() + ": v" + plan.getReleaseVersion());
+            out().println(ReleaseMessages.plannedRelease() + ": " + plan.releaseLabel());
             out().println(ReleaseMessages.affectedPackages() + ": " + ReleaseModuleUtils.joinModules(plan.getAffectedPackages()));
             out().println();
             out().println(ReleaseMessages.reviewPlan());
@@ -554,7 +554,8 @@ final class PlanCommand extends AbstractCliCommand {
         Path backupPath = RepoFiles.writePlanBackup(repoRoot, plan);
         RepoFiles.applyPlan(repoRoot, plan);
         out().println();
-        out().println(ReleaseMessages.appliedReleasePlan(plan.getReleaseVersion()));
+        out().println(plan.independentVersioning() ? plan.releaseLabel()
+            : ReleaseMessages.appliedReleasePlan(plan.getReleaseVersion()));
         out().println(ReleaseMessages.releasePlanBackup(repoRoot.relativize(backupPath)));
         ReleaseWorkflowNextSteps.printAppliedNextSteps(out(), repoRoot, plan, backupPath);
         return success();
@@ -613,7 +614,8 @@ final class ReleaseWorkflowNextSteps {
         out.println("  javachanges next --directory " + repoArg);
     }
 
-    static void printAppliedNextSteps(PrintStream out, Path repoRoot, ReleasePlan plan, Path backupPath) {
+    static void printAppliedNextSteps(PrintStream out, Path repoRoot, ReleasePlan plan, Path backupPath)
+        throws java.io.IOException {
         String repoArg = CliOutputSupport.shellQuote(repoRoot.toString());
         out.println();
         out.println(ReleaseMessages.nextSteps());
@@ -623,9 +625,9 @@ final class ReleaseWorkflowNextSteps {
         }
         out.println("  git -C " + repoArg + " status --short");
         out.println("  git -C " + repoArg + " add "
-            + CliOutputSupport.shellQuoteArgs(BuildModelSupport.releasePlanGitAddPaths(repoRoot)));
+            + CliOutputSupport.shellQuoteArgs(BuildModelSupport.releasePlanGitAddPaths(repoRoot, plan)));
         out.println("  git -C " + repoArg + " commit -m "
-            + CliOutputSupport.shellQuote("chore(release): v" + plan.getReleaseVersion()));
+            + CliOutputSupport.shellQuote("chore(release): " + plan.releaseLabel()));
         out.println("  javachanges next --directory " + repoArg);
     }
 
@@ -688,7 +690,7 @@ final class ReleaseWorkflowNextSteps {
         return ReleaseJsonUtils.toPrettyJson(payload);
     }
 
-    static String planJson(Path repoRoot, ReleasePlan plan, boolean apply, boolean applied, String reason, Path backupPath) {
+    static String planJson(Path repoRoot, ReleasePlan plan, boolean apply, boolean applied, String reason, Path backupPath) throws java.io.IOException {
         Map<String, Object> payload = commandPayload("plan");
         payload.put("repository", repoRoot.toString());
         payload.put("apply", Boolean.valueOf(apply));
@@ -783,16 +785,16 @@ final class ReleaseWorkflowNextSteps {
         return commands;
     }
 
-    private static List<String> appliedCommands(ReleasePlan plan) {
+    private static List<String> appliedCommands(ReleasePlan plan) throws java.io.IOException {
         String repoArg = CliOutputSupport.shellQuote(plan.getRepoRoot().toString());
         List<String> commands = new ArrayList<String>();
         commands.add("javachanges plan --directory " + repoArg + " --restore true");
         commands.add("git -C " + repoArg + " status --short");
         commands.add("git -C " + repoArg + " add "
             + CliOutputSupport.shellQuoteArgs(BuildModelSupport.releasePlanGitAddPaths(
-                plan.getRepoRoot())));
+                plan.getRepoRoot(), plan)));
         commands.add("git -C " + repoArg + " commit -m "
-            + CliOutputSupport.shellQuote("chore(release): v" + plan.getReleaseVersion()));
+            + CliOutputSupport.shellQuote("chore(release): " + plan.releaseLabel()));
         commands.add("javachanges next --directory " + repoArg);
         return commands;
     }
