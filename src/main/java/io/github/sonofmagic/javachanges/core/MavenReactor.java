@@ -14,12 +14,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static io.github.sonofmagic.javachanges.core.PomModelSupport.directChild;
 import static io.github.sonofmagic.javachanges.core.PomModelSupport.directChildren;
 
 /** The statically declared Maven modules and their explicitly pinned reactor coordinates. */
 public final class MavenReactor {
+    private static final Pattern LITERAL_VERSION = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+(?:[-.][A-Za-z0-9._-]+)?");
+    private static final Pattern PROPERTY_REFERENCE = Pattern.compile("\\$\\{([A-Za-z0-9_.-]+)\\}");
+
     private final Path root;
     private final Map<String, Module> modules = new LinkedHashMap<String, Module>();
 
@@ -73,7 +78,9 @@ public final class MavenReactor {
             Module module = requireModule(artifactId);
             for (Reference reference : module.references) {
                 String selectedVersion = versions.get(reference.upstream.artifactId);
-                if (selectedVersion != null && reference.version.getTextContent().trim().equals(reference.upstream.version)) {
+                if (selectedVersion != null && reference.pinnedVersion.equals(reference.upstream.version)
+                    && !selectedVersion.equals(reference.pinnedVersion)) {
+                    // Rewrite the reference in the publish copy without changing the shared property.
                     reference.version.setTextContent(selectedVersion);
                 }
                 if (reference.parent) {
@@ -99,15 +106,15 @@ public final class MavenReactor {
         Document document = PomModelSupport.parse(pom);
         Element project = document.getDocumentElement();
         Element parent = directChild(project, "parent");
-        String artifactId = text(project, "artifactId");
-        String groupId = ReleaseTextUtils.firstNonBlank(text(project, "groupId"), text(parent, "groupId"));
+        String artifactId = elementText(project, "artifactId");
+        String groupId = ReleaseTextUtils.firstNonBlank(elementText(project, "groupId"), elementText(parent, "groupId"));
         Element versionElement = directChild(project, "version");
-        String version = text(project, "version");
+        String version = elementText(project, "version");
         if (artifactId == null || !artifactId.matches("[A-Za-z0-9_.-]+")
             || groupId == null || !groupId.matches("[A-Za-z0-9_.-]+")) {
             throw new IllegalArgumentException("Independent Maven modules require literal groupId and artifactId: " + pom);
         }
-        if (version == null || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:[-.][A-Za-z0-9._-]+)?")) {
+        if (!isLiteralVersion(version)) {
             throw new IllegalArgumentException("Independent Maven modules require an explicit literal version in " + pom
                 + ". Set the project <version> and pin parent and dependency versions before enabling independent versioning.");
         }
@@ -147,23 +154,51 @@ public final class MavenReactor {
         Element managed = management == null ? null : directChild(management, "dependencies");
         if (managed != null) {
             for (Element dependency : directChildren(managed, "dependency")) {
-                addReference(module, dependency, false, "import".equals(text(dependency, "scope")));
+                addReference(module, dependency, false, "import".equals(elementText(dependency, "scope")));
             }
         }
     }
 
     private void addReference(Module owner, Element element, boolean parent, boolean requiresBuild) {
-        Module upstream = modules.get(text(element, "artifactId"));
-        if (upstream == null || !upstream.groupId.equals(text(element, "groupId"))) {
+        Module upstream = modules.get(elementText(element, "artifactId"));
+        if (upstream == null || !upstream.groupId.equals(elementText(element, "groupId"))) {
             return;
         }
         Element version = directChild(element, "version");
-        String pinned = text(element, "version");
-        if (pinned == null || !pinned.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:[-.][A-Za-z0-9._-]+)?")) {
+        String pinned = elementText(element, "version");
+        if (!parent && pinned != null) {
+            Matcher property = PROPERTY_REFERENCE.matcher(pinned);
+            if (property.matches()) {
+                pinned = dependencyVersionProperty(owner, property.group(1));
+            }
+        }
+        if (!isLiteralVersion(pinned)) {
             throw new IllegalArgumentException("Pin the version of " + upstream.artifactId + " in " + owner.pom
                 + " before enabling independent Maven versioning.");
         }
-        owner.references.add(new Reference(upstream, element, version, parent, requiresBuild));
+        owner.references.add(new Reference(upstream, element, version, pinned, parent, requiresBuild));
+    }
+
+    private static String dependencyVersionProperty(Module owner, String name) {
+        if (name.startsWith("project.") || name.startsWith("pom.") || name.startsWith("env.")
+            || name.equals("basedir") || name.equals("baseUri")) {
+            return null;
+        }
+        Element project = owner.document.getDocumentElement();
+        Element profiles = directChild(project, "profiles");
+        if (profiles != null) {
+            for (Element profile : directChildren(profiles, "profile")) {
+                Element properties = directChild(profile, "properties");
+                if (properties != null && directChild(properties, name) != null) {
+                    return null;
+                }
+            }
+        }
+        return elementText(directChild(project, "properties"), name);
+    }
+
+    private static boolean isLiteralVersion(String version) {
+        return version != null && LITERAL_VERSION.matcher(version).matches();
     }
 
     private void visit(Module module, Map<String, String> versions, Set<String> visiting, Set<Module> ordered) {
@@ -175,7 +210,7 @@ public final class MavenReactor {
         }
         for (Reference reference : module.references) {
             if (reference.requiresBuild && versions.containsKey(reference.upstream.artifactId)
-                && reference.version.getTextContent().trim().equals(reference.upstream.version)) {
+                && reference.pinnedVersion.equals(reference.upstream.version)) {
                 visit(reference.upstream, versions, visiting, ordered);
             }
         }
@@ -183,7 +218,7 @@ public final class MavenReactor {
         ordered.add(module);
     }
 
-    private static String text(Element parent, String name) {
+    private static String elementText(Element parent, String name) {
         Element child = parent == null ? null : directChild(parent, name);
         return child == null ? null : ReleaseTextUtils.trimToNull(child.getTextContent());
     }
@@ -211,13 +246,16 @@ public final class MavenReactor {
         private final Module upstream;
         private final Element element;
         private final Element version;
+        private final String pinnedVersion;
         private final boolean parent;
         private final boolean requiresBuild;
 
-        private Reference(Module upstream, Element element, Element version, boolean parent, boolean requiresBuild) {
+        private Reference(Module upstream, Element element, Element version, String pinnedVersion,
+                          boolean parent, boolean requiresBuild) {
             this.upstream = upstream;
             this.element = element;
             this.version = version;
+            this.pinnedVersion = pinnedVersion;
             this.parent = parent;
             this.requiresBuild = requiresBuild;
         }
