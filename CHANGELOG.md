@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.16.0 - 2026-12-08
+
+### Minor Changes
+
+- Add opt-in independent Maven module versioning, module release tags, and isolated release and snapshot publishing. (packages: javachanges)
+
 ## 1.15.0 - 2026-11-27
 
 ### Minor Changes
