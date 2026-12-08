@@ -9,6 +9,7 @@ import io.github.sonofmagic.javachanges.core.automation.AbstractReleaseAutomatio
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
 import io.github.sonofmagic.javachanges.core.automation.ReleaseArtifactSupport;
 import io.github.sonofmagic.javachanges.core.automation.ReleaseNotesGenerator;
+import io.github.sonofmagic.javachanges.core.plan.IndependentReleaseState;
 import io.github.sonofmagic.javachanges.core.plan.ReleasePlan;
 import io.github.sonofmagic.javachanges.core.plan.RepoFiles;
 
@@ -17,6 +18,8 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,7 +64,8 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
         AutomationJsonSupport.printLines(out, textOutput,
             ReleaseMessages.releaseBranchValue(releaseBranch),
             ReleaseMessages.targetBranchValue(targetBranch),
-            ReleaseMessages.releaseVersionValueText(release.releaseVersion)
+            plan.independentVersioning() ? ReleaseMessages.releaseTagsValue(release.tagNames())
+                : ReleaseMessages.releaseVersionValueText(release.releaseVersion)
         );
 
         if (skipDryRun(report, textOutput, ReleaseMessages.dryRunGitlabMr())) {
@@ -72,7 +76,7 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
         runtime.runGit("checkout", "-B", releaseBranch);
         RepoFiles.applyPlan(repoRoot, plan, request.writePlanFiles);
         String description = String.join("\n", plan.toPullRequestBodyLines()) + "\n";
-        runtime.runGit(concat("add", BuildModelSupport.releasePlanGitAddPaths(repoRoot)));
+        runtime.runGit(concat("add", BuildModelSupport.releasePlanGitAddPaths(repoRoot, plan)));
         if (runtime.hasNoStagedChanges()) {
             report.skipped = true;
             report.reason = ReleaseMessages.noStagedReleasePlanChangesReason();
@@ -129,6 +133,10 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
         }
         String beforeSha = ReleaseTextUtils.trimToNull(request.beforeSha);
         String currentSha = ReleaseTextUtils.trimToNull(request.currentSha);
+        if (RepoFiles.readChangesetConfig(repoRoot).independentVersioning()) {
+            tagIndependentRelease(request, report, textOutput, beforeSha, currentSha);
+            return;
+        }
         if (beforeSha == null || currentSha == null || beforeSha.matches("0+")) {
             ReleaseAutomationSupport.ReleaseDescriptor fallbackRelease =
                 request.fallbackFromReleaseCommit ? descriptorFromReleaseCommit(report) : null;
@@ -162,6 +170,63 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
             ? descriptorFromFreshPlan(report)
             : descriptorFromManifest(report);
         createReleaseTags(request, report, textOutput, release, currentSha);
+    }
+
+    private void tagIndependentRelease(GitlabTagRequest request, AutomationJsonSupport.AutomationReport report,
+                                       boolean textOutput, String beforeSha, String currentSha)
+        throws IOException, InterruptedException {
+        if (!Files.isRegularFile(repoRoot.resolve(IndependentReleaseState.PATH))) {
+            report.skipped = true;
+            report.reason = ReleaseMessages.noReleaseMetadataChangeDetectedReason();
+            AutomationJsonSupport.print(out, textOutput, report, ReleaseMessages.releaseChangeReasonSkipTag(report.reason));
+            return;
+        }
+        String head = runtime.resolveCommit("HEAD");
+        if (currentSha != null && !head.equals(runtime.resolveCommit(currentSha))) {
+            throw new IllegalStateException("The tag job must check out the commit containing the applied Maven release plan.");
+        }
+        String previous = beforeSha == null || beforeSha.matches("0+") ? head + "^" : beforeSha;
+        if (!runtime.releaseStateChanged(head + "^", head, IndependentReleaseState.PATH)
+            || !runtime.releaseStateChanged(previous, head, IndependentReleaseState.PATH)) {
+            report.skipped = true;
+            report.reason = ReleaseMessages.noReleaseMetadataChangeDetectedReason();
+            AutomationJsonSupport.print(out, textOutput, report, ReleaseMessages.releaseChangeReasonSkipTag(report.reason));
+            return;
+        }
+
+        List<String> tags = IndependentReleaseState.validatedTags(repoRoot);
+        report.tags = tags;
+        report.tagStrategy = "per-module";
+        AutomationJsonSupport.printLines(out, textOutput, ReleaseMessages.releaseTagsValue(tags));
+        if (skipDryRun(report, textOutput, ReleaseMessages.dryRunReleaseTag())) {
+            return;
+        }
+        String remoteUrl = apiClient.authenticatedRemoteUrl();
+        List<String> pushArgs = new ArrayList<String>(Arrays.asList("push", "--atomic", remoteUrl));
+        for (String tag : tags) {
+            String existing = runtime.remoteTagCommit(tag, remoteUrl);
+            if (existing == null) {
+                pushArgs.add(head + ":refs/tags/" + tag);
+            } else if (!head.equals(existing)) {
+                throw new IllegalStateException("Release tag " + tag + " points at " + existing + ", expected " + head);
+            }
+        }
+        if (pushArgs.size() == 3) {
+            skipWhenRemoteTagsAlreadyAtTargetCommit(report, textOutput, tags);
+            return;
+        }
+        try {
+            runtime.runGit(pushArgs.toArray(new String[0]));
+        } catch (IllegalStateException exception) {
+            for (String tag : tags) {
+                if (!head.equals(runtime.remoteTagCommit(tag, remoteUrl))) {
+                    throw exception;
+                }
+            }
+        }
+        report.action = "create-tag";
+        report.reason = ReleaseMessages.createdAndPushedTagReason();
+        AutomationJsonSupport.print(out, textOutput, report, ReleaseMessages.createdAndPushedTags(tags));
     }
 
     private void createReleaseTags(GitlabTagRequest request, AutomationJsonSupport.AutomationReport report,
@@ -208,10 +273,13 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
         if (value == null) {
             return null;
         }
-        int newline = value.indexOf('\n');
-        String subject = newline < 0 ? value : value.substring(0, newline);
-        Matcher matcher = RELEASE_COMMIT_SUBJECT.matcher(subject.trim());
-        return matcher.matches() ? matcher.group(1) : null;
+        for (String line : value.split("\\r?\\n")) {
+            Matcher matcher = RELEASE_COMMIT_SUBJECT.matcher(line.trim());
+            if (matcher.matches()) {
+                return matcher.group(1);
+            }
+        }
+        return null;
     }
 
     public void syncRelease(GitlabReleaseRequest request) throws IOException, InterruptedException {

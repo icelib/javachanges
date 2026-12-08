@@ -3,6 +3,7 @@ package io.github.sonofmagic.javachanges.core.plan;
 import io.github.sonofmagic.javachanges.core.CommandResult;
 import io.github.sonofmagic.javachanges.core.BuildModelSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseLevel;
+import io.github.sonofmagic.javachanges.core.MavenReactor;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseProcessUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
@@ -14,7 +15,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class ReleasePlanner {
     private final Path repoRoot;
@@ -24,10 +28,14 @@ public final class ReleasePlanner {
     }
 
     public ReleasePlan plan() throws IOException, InterruptedException {
+        ChangesetConfigSupport.ChangesetConfig changesetConfig = RepoFiles.readChangesetConfig(repoRoot);
+        if (changesetConfig.independentVersioning()) {
+            MavenReactor reactor = MavenReactor.load(repoRoot);
+            return independentPlan(reactor, RepoFiles.loadChangesets(repoRoot), changesetConfig.releaseVersionSuffix());
+        }
         String currentRevision = BuildModelSupport.readRevision(repoRoot);
         List<Changeset> changesets = RepoFiles.loadChangesets(repoRoot);
-        ChangesetConfigSupport.ChangesetConfig changesetConfig = RepoFiles.readChangesetConfig(repoRoot);
-        String latestTag = latestWholeRepoTag(changesetConfig.releaseVersionSuffix());
+        String latestTag = ReleaseVersionUtils.latestWholeRepoTag(gitTags(), changesetConfig.releaseVersionSuffix());
 
         if (changesets.isEmpty()) {
             return new ReleasePlan(repoRoot, currentRevision, latestTag, Collections.<Changeset>emptyList(),
@@ -43,20 +51,52 @@ public final class ReleasePlanner {
             releaseVersionText, nextSnapshotVersion, changesetConfig.tagStrategy());
     }
 
-    private String latestWholeRepoTag(String releaseVersionSuffix) throws IOException, InterruptedException {
+    private ReleasePlan independentPlan(MavenReactor reactor, List<Changeset> changesets, String suffix)
+        throws IOException, InterruptedException {
+        Map<String, ReleaseLevel> levels = new LinkedHashMap<String, ReleaseLevel>();
+        for (Changeset changeset : changesets) {
+            for (String module : changeset.modules) {
+                levels.merge(module, changeset.levelFor(module), (left, right) -> left.weight >= right.weight ? left : right);
+            }
+        }
+        List<String> tags = levels.isEmpty() ? Collections.<String>emptyList() : gitTags();
+        Map<String, String> versions = new LinkedHashMap<String, String>();
+        List<ReleasePlan.ReleaseTarget> targets = new ArrayList<ReleasePlan.ReleaseTarget>();
+        for (MavenReactor.Module module : reactor.modules()) {
+            versions.put(module.artifactId, module.version);
+            ReleaseLevel level = levels.get(module.artifactId);
+            if (level == null) {
+                continue;
+            }
+            List<String> moduleTags = new ArrayList<String>();
+            String prefix = module.artifactId + "/";
+            for (String tag : tags) {
+                if (tag.startsWith(prefix)) {
+                    moduleTags.add(tag.substring(prefix.length()));
+                }
+            }
+            String latest = ReleaseVersionUtils.latestWholeRepoTag(moduleTags, "");
+            String base = ReleaseVersionUtils.independentVersionForChanges(module.version, latest, level, suffix);
+            targets.add(new ReleasePlan.ReleaseTarget(module.artifactId, prefix + "v" + base,
+                module.version, ReleaseVersionUtils.releasePublishVersion(base, suffix), base + "-SNAPSHOT", level));
+        }
+        return ReleasePlan.independent(repoRoot, changesets, versions, targets);
+    }
+
+    private List<String> gitTags() throws IOException, InterruptedException {
         CommandResult result = ReleaseProcessUtils.runCapture(repoRoot, "git", "tag", "--list", "--sort=-v:refname");
         int exitCode = result.exitCode;
         if (exitCode != 0) {
             String error = result.stderrText().trim();
             if (error.contains("not a git repository")) {
-                return null;
+                return Collections.emptyList();
             }
             throw new IllegalStateException(ReleaseMessages.gitTagFailed(error));
         }
         String output = result.stdoutText().trim();
         if (output.isEmpty()) {
-            return null;
+            return Collections.emptyList();
         }
-        return ReleaseVersionUtils.latestWholeRepoTag(Arrays.asList(output.split("\\r?\\n")), releaseVersionSuffix);
+        return Arrays.asList(output.split("\\r?\\n"));
     }
 }

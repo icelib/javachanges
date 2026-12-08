@@ -292,6 +292,16 @@ mvn javachanges:module-selector-args -Djavachanges.module=core
 -pl :core -am
 ```
 
+### Maven 模块独立定版
+
+先单独提交 POM 迁移。为根项目和每个模块声明明确的项目版本和唯一的 artifactId，把仓库内 parent、依赖和 BOM 引用固定为字面版本。配置 Maven 以解析已发布的仓库内坐标。发布作业使用 Maven 3.9 或以上版本及 Maven Deploy Plugin 3.x。
+
+在 `.changesets/config.jsonc` 或 `.changesets/config.json` 中加入 `"versioningMode": "independent"`。独立模式使用模块 tag，并将目标版本写入选中模块的 POM。已有 Maven 版本使用 `-RELEASE` 等后缀时，同步设置 `releaseVersionSuffix`。仅设置 `tagStrategy: "per-module"` 的项目继续共享一个版本。
+
+changeset 使用 artifactId。例如给 `components-bom` 一个 `minor`，会将其从 `1.2.2-RELEASE` 升到 `1.3.0-RELEASE` 并生成 `components-bom/v1.3.0`。GitLab release MR 自动提交 `.changesets/release-state.json`，打标作业从合并提交读取。多个模块同时定版时，通过计划的 `releaseTargets` 查看各模块版本和 tag。
+
+正式 tag 只部署指定模块，沿用已固定的 parent 和依赖版本。若下游显式切换到了新的上游坐标，先发布对应上游。快照分支的 `publish` 默认选中待处理 changeset 涉及的模块及已声明快照版本的模块，也可以用 `--module <artifactId>` 缩小范围。两种快照模式均在临时检出中重写与本批模块当前坐标匹配的引用，其余引用沿用固定版本。发布和解析沿用现有 Maven 仓库环境变量。
+
 ## 7. CI release-plan 自动化
 
 GitHub Actions 和 GitLab CI 可以使用和本地一致的 planning 命令。

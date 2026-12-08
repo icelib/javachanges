@@ -39,6 +39,43 @@ public class GitlabReleaseRuntime {
         return result.stdoutText();
     }
 
+    public String resolveCommit(String ref) throws IOException, InterruptedException {
+        CommandResult result = runGitCapture("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
+        if (result.exitCode != 0) {
+            throw gitCommandException(result, "rev-parse", ref);
+        }
+        return result.stdoutText().trim();
+    }
+
+    public boolean releaseStateChanged(String beforeSha, String currentSha, String path)
+        throws IOException, InterruptedException {
+        String previous = resolveCommit(beforeSha);
+        CommandResult result = runGitCapture("diff", "--quiet", previous, currentSha, "--", path);
+        if (result.exitCode > 1) {
+            throw gitCommandException(result, "diff", previous, currentSha, "--", path);
+        }
+        return result.exitCode == 1;
+    }
+
+    public String remoteTagCommit(String tag, String remoteUrl) throws IOException, InterruptedException {
+        String ref = "refs/tags/" + tag;
+        CommandResult result = runGitCapture("ls-remote", "--tags", remoteUrl, ref, ref + "^{}");
+        if (result.exitCode != 0) {
+            throw gitCommandException(result, "ls-remote", "--tags", remoteUrl, ref);
+        }
+        String direct = null;
+        for (String line : result.stdoutText().split("\\r?\\n")) {
+            String[] parts = line.split("\\t", 2);
+            if (parts.length == 2 && (ref + "^{}").equals(parts[1])) {
+                return parts[0];
+            }
+            if (parts.length == 2 && ref.equals(parts[1])) {
+                direct = parts[0];
+            }
+        }
+        return direct;
+    }
+
     public boolean remoteTagExists(String tagName, String remoteUrl) throws IOException, InterruptedException {
         CommandResult result = runGitCapture("ls-remote", "--tags", remoteUrl, "refs/tags/" + tagName);
         if (result.exitCode != 0) {

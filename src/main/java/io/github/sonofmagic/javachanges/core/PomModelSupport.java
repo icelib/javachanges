@@ -80,7 +80,7 @@ public final class PomModelSupport {
         return values;
     }
 
-    private static Document parse(Path pomPath) throws IOException {
+    static Document parse(Path pomPath) throws IOException {
         try (InputStream inputStream = Files.newInputStream(pomPath)) {
             DocumentBuilder builder = newDocumentBuilder();
             return builder.parse(inputStream);
@@ -92,11 +92,15 @@ public final class PomModelSupport {
     }
 
     private static void write(Path pomPath, Document document) throws IOException {
+        write(pomPath, document, true);
+    }
+
+    static void write(Path pomPath, Document document, boolean indent) throws IOException {
         try (OutputStream outputStream = Files.newOutputStream(pomPath)) {
             TransformerFactory factory = TransformerFactory.newInstance();
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             Transformer transformer = factory.newTransformer();
-            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.setOutputProperty(OutputKeys.INDENT, indent ? "yes" : "no");
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
             transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "4");
             transformer.transform(new DOMSource(document), new StreamResult(outputStream));
@@ -151,7 +155,7 @@ public final class PomModelSupport {
         return factory.newDocumentBuilder();
     }
 
-    private static Element directChild(Element parent, String name) {
+    static Element directChild(Element parent, String name) {
         NodeList childNodes = parent.getChildNodes();
         for (int i = 0; i < childNodes.getLength(); i++) {
             Node child = childNodes.item(i);
@@ -166,7 +170,7 @@ public final class PomModelSupport {
         return null;
     }
 
-    private static List<Element> directChildren(Element parent, String name) {
+    static List<Element> directChildren(Element parent, String name) {
         List<Element> result = new ArrayList<Element>();
         NodeList childNodes = parent.getChildNodes();
         for (int i = 0; i < childNodes.getLength(); i++) {

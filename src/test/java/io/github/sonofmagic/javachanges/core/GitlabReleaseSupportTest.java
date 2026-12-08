@@ -6,6 +6,10 @@ import io.github.sonofmagic.javachanges.core.gitlab.GitlabReleaseRequest;
 import io.github.sonofmagic.javachanges.core.gitlab.GitlabReleaseRuntime;
 import io.github.sonofmagic.javachanges.core.gitlab.GitlabReleaseSupport;
 import io.github.sonofmagic.javachanges.core.gitlab.GitlabTagRequest;
+import io.github.sonofmagic.javachanges.core.plan.IndependentReleaseState;
+import io.github.sonofmagic.javachanges.core.plan.ReleasePlan;
+import io.github.sonofmagic.javachanges.core.plan.ReleasePlanner;
+import io.github.sonofmagic.javachanges.core.plan.RepoFiles;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -465,6 +469,73 @@ class GitlabReleaseSupportTest {
         options.put("release-branch", "changeset-release/main");
         options.put("execute", "true");
         return GitlabReleasePlanRequest.fromOptions(options);
+    }
+
+    @Test
+    void independentReleasePlansAndCompletesMissingTagsWithoutMovingExistingTags(@TempDir Path directory) throws Exception {
+        Path repo = Files.createDirectory(directory.resolve("project"));
+        Path remote = Files.createDirectory(directory.resolve("remote.git"));
+        run(remote, "git", "init", "--bare", "-q");
+        run(repo, "git", "init", "-q");
+        run(repo, "git", "config", "user.name", "Test");
+        run(repo, "git", "config", "user.email", "test@example.com");
+        write(repo, "pom.xml", "<project><groupId>example</groupId><artifactId>parent</artifactId>"
+            + "<version>1.2.2-RELEASE</version><modules><module>bom</module><module>boot</module></modules></project>");
+        String parent = "<groupId>example</groupId><artifactId>parent</artifactId><version>1.2.2-RELEASE</version>";
+        write(repo, "bom/pom.xml", "<project><parent>" + parent + "</parent>"
+            + "<artifactId>component-bom</artifactId><version>1.2.2-RELEASE</version></project>");
+        write(repo, "boot/pom.xml", "<project><parent><groupId>example</groupId><artifactId>component-bom</artifactId>"
+            + "<version>1.2.2-RELEASE</version></parent><artifactId>boot</artifactId><version>1.2.2-RELEASE</version></project>");
+        write(repo, ".changesets/config.json", "{\"versioningMode\":\"independent\",\"releaseVersionSuffix\":\"-RELEASE\"}");
+        write(repo, ".changesets/update.md", "---\ncomponent-bom: minor\nboot: patch\n---\nUpdate components.\n");
+        run(repo, "git", "add", ".");
+        run(repo, "git", "commit", "-qm", "before");
+        String before = ReleaseProcessUtils.gitTextAllowEmpty(repo, "rev-parse", "HEAD").trim();
+
+        ReleasePlan plan = new ReleasePlanner(repo).plan();
+        assertEquals(java.util.Arrays.asList("component-bom/v1.3.0", "boot/v1.2.3"), plan.getPlannedTags());
+        RepoFiles.writePlanBackup(repo, plan);
+        RepoFiles.applyPlan(repo, plan, false);
+        assertFalse(Files.exists(repo.resolve(".changesets/release-plan.json")));
+        assertTrue(Files.exists(repo.resolve(IndependentReleaseState.PATH)));
+        assertEquals("1.2.2-RELEASE", BuildModelSupport.readRevision(repo));
+        assertTrue(new String(Files.readAllBytes(repo.resolve("boot/pom.xml")), StandardCharsets.UTF_8)
+            .contains("<version>1.2.2-RELEASE</version></parent>"));
+        assertThrows(IllegalStateException.class, () -> new VersionSupport(repo).assertReleaseTag("component-bom/v1.2.2"));
+        RepoFiles.restorePlanBackup(repo);
+        assertFalse(Files.exists(repo.resolve(IndependentReleaseState.PATH)));
+        assertTrue(Files.exists(repo.resolve(".changesets/update.md")));
+        RepoFiles.applyPlan(repo, plan, false);
+        run(repo, "git", "add", "bom/pom.xml", "boot/pom.xml", ".changesets", "CHANGELOG.md");
+        run(repo, "git", "commit", "-qm", "release modules");
+        String head = ReleaseProcessUtils.gitTextAllowEmpty(repo, "rev-parse", "HEAD").trim();
+
+        run(repo, "git", "push", "-q", remote.toString(), head + ":refs/tags/component-bom/v1.3.0");
+        FakeGitlabApiClient api = new FakeGitlabApiClient();
+        api.remoteUrl = remote.toString();
+        GitlabReleaseRuntime runtime = new GitlabReleaseRuntime(repo);
+        GitlabReleaseSupport support = new GitlabReleaseSupport(repo,
+            new PrintStream(new ByteArrayOutputStream(), true), runtime, api);
+        Map<String, String> options = new HashMap<String, String>();
+        options.put("directory", repo.toString());
+        options.put("current-branch", "main");
+        options.put("before-sha", before);
+        options.put("current-sha", head);
+        options.put("execute", "true");
+        support.tagFromReleasePlan(GitlabTagRequest.fromOptions(options));
+        support.tagFromReleasePlan(GitlabTagRequest.fromOptions(options));
+        assertEquals(head, runtime.remoteTagCommit("boot/v1.2.3", remote.toString()));
+        assertEquals(head, runtime.remoteTagCommit("component-bom/v1.3.0", remote.toString()));
+
+        run(repo, "git", "push", "-q", "--force", remote.toString(), before + ":refs/tags/boot/v1.2.3");
+        assertThrows(IllegalStateException.class, () -> support.tagFromReleasePlan(GitlabTagRequest.fromOptions(options)));
+        assertEquals(before, runtime.remoteTagCommit("boot/v1.2.3", remote.toString()));
+    }
+
+    private static void write(Path repo, String relative, String value) throws IOException {
+        Path path = repo.resolve(relative);
+        Files.createDirectories(path.getParent());
+        Files.write(path, value.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void run(Path workingDirectory, String... command) throws IOException, InterruptedException {

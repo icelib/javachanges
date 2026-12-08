@@ -1,5 +1,8 @@
 package io.github.sonofmagic.javachanges.core;
 
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
+import io.github.sonofmagic.javachanges.core.plan.IndependentReleaseState;
+import io.github.sonofmagic.javachanges.core.plan.ReleasePlan;
 import io.github.sonofmagic.javachanges.gradle.GradleModelSupport;
 
 import java.io.IOException;
@@ -58,6 +61,9 @@ public final class BuildModelSupport {
     }
 
     public static String readRevision(Path repoRoot) throws IOException {
+        if (ChangesetConfigSupport.load(repoRoot).independentVersioning()) {
+            return MavenReactor.load(repoRoot).modules().get(0).version;
+        }
         BuildModel model = require(repoRoot);
         if (model.type == BuildType.MAVEN) {
             return PomModelSupport.readRevision(model.versionFile);
@@ -91,6 +97,17 @@ public final class BuildModelSupport {
     }
 
     public static List<String> detectKnownModules(Path repoRoot) {
+        try {
+            if (ChangesetConfigSupport.load(repoRoot).independentVersioning()) {
+                List<String> modules = new ArrayList<String>();
+                for (MavenReactor.Module module : MavenReactor.load(repoRoot).modules()) {
+                    modules.add(module.artifactId);
+                }
+                return modules;
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load Maven module versions", exception);
+        }
         BuildModel model = detect(repoRoot);
         if (model == null) {
             return Collections.emptyList();
@@ -124,6 +141,24 @@ public final class BuildModelSupport {
         if (detectKnownModules(repoRoot).contains("javachanges")) {
             addIfExists(repoRoot, paths, "README.md");
             addIfExists(repoRoot, paths, "README.zh-CN.md");
+        }
+        return paths.toArray(new String[0]);
+    }
+
+    public static String[] releasePlanGitAddPaths(Path repoRoot, ReleasePlan plan) throws IOException {
+        if (!plan.independentVersioning()) {
+            return releasePlanGitAddPaths(repoRoot);
+        }
+        MavenReactor reactor = MavenReactor.load(repoRoot);
+        List<String> paths = new ArrayList<String>();
+        for (ReleasePlan.ReleaseTarget target : plan.getReleaseTargets()) {
+            paths.add(reactor.requireModule(target.module).pom.toString());
+        }
+        paths.add("CHANGELOG.md");
+        paths.add(ChangesetPaths.DIR);
+        // Git can stage the state through the changesets directory even when old manifests are ignored.
+        if (!Files.exists(repoRoot.resolve(IndependentReleaseState.PATH))) {
+            throw new IllegalStateException("The applied independent release plan is missing " + IndependentReleaseState.PATH);
         }
         return paths.toArray(new String[0]);
     }

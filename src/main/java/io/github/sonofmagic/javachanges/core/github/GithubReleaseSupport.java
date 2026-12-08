@@ -57,7 +57,8 @@ public final class GithubReleaseSupport extends AbstractReleaseAutomationSupport
             ReleaseMessages.githubRepoValue(request.githubRepo),
             ReleaseMessages.releaseBranchValue(releaseBranch),
             ReleaseMessages.targetBranchValue(targetBranch),
-            ReleaseMessages.releaseVersionValueText(release.releaseVersion)
+            plan.independentVersioning() ? ReleaseMessages.releaseTagsValue(release.tagNames())
+                : ReleaseMessages.releaseVersionValueText(release.releaseVersion)
         );
 
         if (skipDryRun(report, textOutput, ReleaseMessages.dryRunGithubPr())) {
@@ -70,7 +71,7 @@ public final class GithubReleaseSupport extends AbstractReleaseAutomationSupport
         Path pullRequestBodyFile = request.writePlanFiles
             ? releasePlanMarkdownFile()
             : writeTransientReleasePlanBody(plan);
-        runtime.runGit(concat("add", BuildModelSupport.releasePlanGitAddPaths(repoRoot)));
+        runtime.runGit(concat("add", BuildModelSupport.releasePlanGitAddPaths(repoRoot, plan)));
         if (runtime.hasNoStagedChanges()) {
             report.skipped = true;
             report.reason = ReleaseMessages.noStagedReleasePlanChangesReason();

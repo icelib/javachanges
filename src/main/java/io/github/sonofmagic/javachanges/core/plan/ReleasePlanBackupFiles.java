@@ -2,6 +2,7 @@ package io.github.sonofmagic.javachanges.core.plan;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.sonofmagic.javachanges.core.BuildModelSupport;
+import io.github.sonofmagic.javachanges.core.MavenReactor;
 import io.github.sonofmagic.javachanges.core.ChangesetPaths;
 import io.github.sonofmagic.javachanges.core.ReleaseJsonUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
@@ -69,9 +70,17 @@ final class ReleasePlanBackupFiles {
         return files;
     }
 
-    private static List<String> backupRelativePaths(Path repoRoot, ReleasePlan plan) {
+    private static List<String> backupRelativePaths(Path repoRoot, ReleasePlan plan) throws IOException {
         Set<String> paths = new LinkedHashSet<String>();
-        paths.add(BuildModelSupport.revisionFileLabel(repoRoot));
+        if (plan.independentVersioning()) {
+            MavenReactor reactor = MavenReactor.load(repoRoot);
+            for (ReleasePlan.ReleaseTarget target : plan.getReleaseTargets()) {
+                paths.add(reactor.requireModule(target.module).pom.toString());
+            }
+            paths.add(IndependentReleaseState.PATH);
+        } else {
+            paths.add(BuildModelSupport.revisionFileLabel(repoRoot));
+        }
         paths.add("CHANGELOG.md");
         paths.add(ChangesetPaths.DIR + "/" + ChangesetPaths.RELEASE_PLAN_JSON);
         paths.add(ChangesetPaths.DIR + "/" + ChangesetPaths.RELEASE_PLAN_MD);

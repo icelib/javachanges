@@ -4,6 +4,7 @@ import io.github.sonofmagic.javachanges.core.ReleaseLevel;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -72,9 +73,10 @@ final class ChangesetParser {
         );
     }
 
-    private static Changeset parseOfficialChangeset(Path repoRoot, Path path, Map<String, String> frontmatter, String body) {
+    private static Changeset parseOfficialChangeset(Path repoRoot, Path path, Map<String, String> frontmatter, String body) throws IOException {
         List<String> knownModules = ReleaseModuleUtils.detectKnownModules(repoRoot);
-        List<String> modules = new ArrayList<String>();
+        Map<String, ReleaseLevel> moduleLevels = new LinkedHashMap<String, ReleaseLevel>();
+        boolean independent = ChangesetConfigSupport.load(repoRoot).independentVersioning();
         ReleaseLevel releaseLevel = ReleaseLevel.PATCH;
         String typeValue = optional(frontmatter, "type", "other");
 
@@ -83,19 +85,22 @@ final class ChangesetParser {
             if ("type".equals(key)) {
                 continue;
             }
-            if (!knownModules.contains(key)) {
-                throw new IllegalArgumentException(ReleaseModuleUtils.unknownModuleMessage(repoRoot, key, knownModules));
-            }
-            if (!modules.contains(key)) {
-                modules.add(key);
-            }
+            List<String> targets = independent && "all".equals(key)
+                ? knownModules : java.util.Collections.singletonList(key);
             ReleaseLevel declared = ReleaseLevel.parse(entry.getValue());
+            for (String module : targets) {
+                if (!knownModules.contains(module)) {
+                    throw new IllegalArgumentException(
+                        ReleaseModuleUtils.unknownModuleMessage(repoRoot, module, knownModules));
+                }
+                moduleLevels.merge(module, declared, (left, right) -> left.weight >= right.weight ? left : right);
+            }
             if (declared.weight > releaseLevel.weight) {
                 releaseLevel = declared;
             }
         }
 
-        if (modules.isEmpty()) {
+        if (moduleLevels.isEmpty()) {
             throw new IllegalStateException(ReleaseMessages.missingPackageReleaseEntries(path));
         }
 
@@ -104,9 +109,10 @@ final class ChangesetParser {
             path.getFileName().toString(),
             releaseLevel,
             ReleaseModuleUtils.normalizeType(typeValue),
-            modules,
+            new ArrayList<String>(moduleLevels.keySet()),
             fallbackSummary(path, body),
-            body
+            body,
+            moduleLevels
         );
     }
 

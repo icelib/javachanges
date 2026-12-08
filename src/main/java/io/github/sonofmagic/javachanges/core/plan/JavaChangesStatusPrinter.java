@@ -13,10 +13,14 @@ public final class JavaChangesStatusPrinter {
 
     public static void printStatus(ReleasePlan plan, PrintStream out) {
         out.println(ReleaseMessages.repository() + ": " + plan.getRepoRoot());
-        out.println(ReleaseMessages.currentRevision() + ": " + plan.getCurrentRevision());
-        out.println(plan.getLatestWholeRepoTag() == null
-            ? ReleaseMessages.latestWholeRepoTag() + ": " + ReleaseMessages.none()
-            : ReleaseMessages.latestWholeRepoTag() + ": " + plan.getLatestWholeRepoTag());
+        if (plan.independentVersioning()) {
+            plan.moduleVersions().forEach((module, version) -> out.println(module + ": " + version));
+        } else {
+            out.println(ReleaseMessages.currentRevision() + ": " + plan.getCurrentRevision());
+            out.println(plan.getLatestWholeRepoTag() == null
+                ? ReleaseMessages.latestWholeRepoTag() + ": " + ReleaseMessages.none()
+                : ReleaseMessages.latestWholeRepoTag() + ": " + plan.getLatestWholeRepoTag());
+        }
         out.println(ReleaseMessages.pendingChangesets() + ": " + plan.getChangesets().size());
 
         if (!plan.hasPendingChangesets()) {
@@ -27,8 +31,15 @@ public final class JavaChangesStatusPrinter {
         out.println(ReleaseMessages.releasePlan() + ":");
         out.println("- " + ReleaseMessages.releaseType() + ": " + plan.getReleaseLevel().id);
         out.println("- " + ReleaseMessages.affectedPackages() + ": " + ReleaseModuleUtils.joinModules(plan.getAffectedPackages()));
-        out.println("- " + ReleaseMessages.releaseVersion() + ": v" + plan.getReleaseVersion());
-        out.println("- " + ReleaseMessages.nextSnapshot() + ": " + plan.getNextSnapshotVersion());
+        if (plan.independentVersioning()) {
+            for (ReleasePlan.ReleaseTarget target : plan.getReleaseTargets()) {
+                out.println("- " + target.tag + " (" + target.level.id + "): " + target.currentVersion
+                    + " -> " + target.version + " / " + target.nextSnapshotVersion);
+            }
+        } else {
+            out.println("- " + ReleaseMessages.releaseVersion() + ": " + plan.releaseLabel());
+            out.println("- " + ReleaseMessages.nextSnapshot() + ": " + plan.getNextSnapshotVersion());
+        }
         out.println();
         out.println(ReleaseMessages.changesets() + ":");
         for (Changeset changeset : plan.getChangesets()) {

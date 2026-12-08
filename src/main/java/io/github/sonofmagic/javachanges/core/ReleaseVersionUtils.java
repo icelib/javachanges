@@ -20,6 +20,16 @@ public final class ReleaseVersionUtils {
         return Semver.max(currentBaseVersion, bumpedFromTag).toString();
     }
 
+    public static String independentVersionForChanges(String currentVersion, String latestModuleTag,
+                                                       ReleaseLevel level, String suffix) {
+        Semver current = Semver.parse(semanticVersion(currentVersion, suffix));
+        Semver latest = latestModuleTag == null ? null : Semver.parse(latestModuleTag.substring(1));
+        if (!currentVersion.endsWith("-SNAPSHOT")) {
+            return (latest == null ? current : Semver.max(current, latest)).bump(level).toString();
+        }
+        return (latest == null ? current : Semver.max(current, latest.bump(level))).toString();
+    }
+
     public static String semanticVersion(String version, String releaseVersionSuffix) {
         String normalized = ReleaseTextUtils.stripSnapshot(version);
         String suffix = normalizedSuffix(releaseVersionSuffix);

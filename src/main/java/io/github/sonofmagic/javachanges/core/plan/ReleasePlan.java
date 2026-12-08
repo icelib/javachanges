@@ -29,10 +29,20 @@ public final class ReleasePlan {
     private final String releaseVersion;
     private final String nextSnapshotVersion;
     private final ReleaseTagStrategy tagStrategy;
+    private final Map<String, String> moduleVersions;
+    private final List<ReleaseTarget> independentTargets;
 
     ReleasePlan(Path repoRoot, String currentRevision, String latestWholeRepoTag,
                 List<Changeset> changesets, ReleaseLevel releaseLevel,
                 String releaseVersion, String nextSnapshotVersion, ReleaseTagStrategy tagStrategy) {
+        this(repoRoot, currentRevision, latestWholeRepoTag, changesets, releaseLevel, releaseVersion,
+            nextSnapshotVersion, tagStrategy, null, Collections.<ReleaseTarget>emptyList());
+    }
+
+    private ReleasePlan(Path repoRoot, String currentRevision, String latestWholeRepoTag,
+                        List<Changeset> changesets, ReleaseLevel releaseLevel, String releaseVersion,
+                        String nextSnapshotVersion, ReleaseTagStrategy tagStrategy,
+                        Map<String, String> moduleVersions, List<ReleaseTarget> independentTargets) {
         this.repoRoot = repoRoot;
         this.currentRevision = currentRevision;
         this.latestWholeRepoTag = latestWholeRepoTag;
@@ -41,6 +51,31 @@ public final class ReleasePlan {
         this.releaseVersion = releaseVersion;
         this.nextSnapshotVersion = nextSnapshotVersion;
         this.tagStrategy = tagStrategy;
+        this.moduleVersions = moduleVersions == null ? null : Collections.unmodifiableMap(
+            new LinkedHashMap<String, String>(moduleVersions));
+        this.independentTargets = Collections.unmodifiableList(new ArrayList<ReleaseTarget>(independentTargets));
+    }
+
+    static ReleasePlan independent(Path repoRoot, List<Changeset> changesets,
+                                   Map<String, String> versions, List<ReleaseTarget> targets) {
+        ReleaseTarget singleTarget = targets.size() == 1 ? targets.get(0) : null;
+        ReleaseLevel level = changesets.isEmpty() ? null : ReleaseTextUtils.maxReleaseLevel(changesets);
+        return new ReleasePlan(repoRoot, versions.values().iterator().next(), null, changesets, level,
+            singleTarget == null ? null : ReleaseModuleUtils.releaseVersionFromTag(singleTarget.tag),
+            singleTarget == null ? null : singleTarget.nextSnapshotVersion, ReleaseTagStrategy.PER_MODULE,
+            versions, targets);
+    }
+
+    public boolean independentVersioning() {
+        return moduleVersions != null;
+    }
+
+    public String releaseLabel() {
+        return independentVersioning() ? String.join(", ", getPlannedTags()) : "v" + releaseVersion;
+    }
+
+    Map<String, String> moduleVersions() {
+        return moduleVersions;
     }
 
     public Path getRepoRoot() {
@@ -108,12 +143,19 @@ public final class ReleasePlan {
         payload.put("tagStrategy", tagStrategy.id);
         payload.put("tags", Collections.unmodifiableList(new ArrayList<String>(getPlannedTags())));
         payload.put("releaseTargets", releaseTargetsPayload());
+        if (independentVersioning()) {
+            payload.put("versioningMode", "independent");
+            payload.put("moduleVersions", moduleVersions);
+        }
         payload.put("affectedPackages", Collections.unmodifiableList(new ArrayList<String>(getAffectedPackages())));
         payload.put("changesets", changesetsPayload());
         return payload;
     }
 
     public List<ReleaseTarget> getReleaseTargets() {
+        if (independentVersioning()) {
+            return independentTargets;
+        }
         List<ReleaseTarget> targets = new ArrayList<ReleaseTarget>();
         if (releaseVersion == null) {
             return targets;
@@ -136,9 +178,13 @@ public final class ReleasePlan {
         return tags;
     }
 
+    String changelogVersion() {
+        return independentVersioning() ? releaseLabel() : releaseVersion;
+    }
+
     String renderChangelogSection() {
         StringBuilder builder = new StringBuilder();
-        builder.append("## ").append(releaseVersion).append(" - ")
+        builder.append("## ").append(changelogVersion()).append(" - ")
             .append(LocalDate.now().toString()).append("\n\n");
 
         Map<ReleaseLevel, List<Changeset>> grouped = new LinkedHashMap<ReleaseLevel, List<Changeset>>();
@@ -188,10 +234,21 @@ public final class ReleasePlan {
         lines.add("| --- | --- |");
         lines.add("| 🚦 " + ReleaseMessages.releaseTypeField() + " | `" + releaseLevel.id + "` |");
         lines.add("| 📦 " + ReleaseMessages.affectedPackagesField() + " | `" + ReleaseModuleUtils.joinModules(getAffectedPackages()) + "` |");
-        lines.add("| 🏷️ " + ReleaseMessages.releaseVersionField() + " | `v" + releaseVersion + "` |");
+        lines.add("| 🏷️ " + ReleaseMessages.releaseVersionField() + " | `" + releaseLabel() + "` |");
         lines.add("| 🔖 " + ReleaseMessages.tagStrategyField() + " | `" + tagStrategy.id + "` |");
         lines.add("| 🧾 " + ReleaseMessages.plannedTagsField() + " | `" + ReleaseModuleUtils.joinModules(getPlannedTags()) + "` |");
-        lines.add("| 🔁 " + ReleaseMessages.nextSnapshotField() + " | `" + nextSnapshotVersion + "` |");
+        if (!independentVersioning()) {
+            lines.add("| 🔁 " + ReleaseMessages.nextSnapshotField() + " | `" + nextSnapshotVersion + "` |");
+        }
+        if (independentVersioning()) {
+            lines.add("");
+            lines.add("| Module | Current version | Bump | Release version | Snapshot version |");
+            lines.add("| --- | --- | --- | --- | --- |");
+            for (ReleaseTarget target : independentTargets) {
+                lines.add("| " + target.module + " | " + target.currentVersion + " | " + target.level.id
+                    + " | " + target.version + " | " + target.nextSnapshotVersion + " |");
+            }
+        }
         lines.add("");
         lines.add("## " + ReleaseMessages.includedChangesetsTitle());
         lines.add("");
@@ -235,7 +292,7 @@ public final class ReleasePlan {
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("releaseVersion", releaseVersion);
         payload.put("nextSnapshotVersion", nextSnapshotVersion);
-        payload.put("releaseLevel", releaseLevel.id);
+        payload.put("releaseLevel", releaseLevel == null ? null : releaseLevel.id);
         payload.put("tagStrategy", tagStrategy.id);
         payload.put("tags", Collections.unmodifiableList(new ArrayList<String>(getPlannedTags())));
         payload.put("releaseTargets", releaseTargetsPayload());
@@ -244,12 +301,18 @@ public final class ReleasePlan {
         return ReleaseJsonUtils.toPrettyJson(payload) + "\n";
     }
 
-    private List<Map<String, Object>> releaseTargetsPayload() {
+    List<Map<String, Object>> releaseTargetsPayload() {
         List<Map<String, Object>> renderedTargets = new ArrayList<Map<String, Object>>();
         for (ReleaseTarget target : getReleaseTargets()) {
             Map<String, Object> entry = new LinkedHashMap<String, Object>();
             entry.put("module", target.module);
             entry.put("tag", target.tag);
+            if (independentVersioning()) {
+                entry.put("version", target.version);
+                entry.put("currentVersion", target.currentVersion);
+                entry.put("nextSnapshotVersion", target.nextSnapshotVersion);
+                entry.put("releaseLevel", target.level.id);
+            }
             renderedTargets.add(entry);
         }
         return renderedTargets;
@@ -287,10 +350,23 @@ public final class ReleasePlan {
     public static final class ReleaseTarget {
         public final String module;
         public final String tag;
+        public final String currentVersion;
+        public final String version;
+        public final String nextSnapshotVersion;
+        public final ReleaseLevel level;
 
         public ReleaseTarget(String module, String tag) {
+            this(module, tag, null, null, null, null);
+        }
+
+        ReleaseTarget(String module, String tag, String currentVersion, String version,
+                      String nextSnapshotVersion, ReleaseLevel level) {
             this.module = module;
             this.tag = tag;
+            this.currentVersion = currentVersion;
+            this.version = version;
+            this.nextSnapshotVersion = nextSnapshotVersion;
+            this.level = level;
         }
     }
 }

@@ -2,6 +2,7 @@ package io.github.sonofmagic.javachanges.core.automation;
 
 import io.github.sonofmagic.javachanges.core.CommandResult;
 import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseProcessUtils;
 
@@ -27,7 +28,9 @@ public final class ReleaseNotesGenerator {
         String releaseVersion = ReleaseModuleUtils.releaseVersionFromTag(tag);
         String releaseDate = gitSingleLine("log", "-1", "--format=%cs", tag);
 
-        String changelogSection = readChangelogSection(repoRoot.resolve("CHANGELOG.md"), releaseVersion);
+        boolean independent = ChangesetConfigSupport.load(repoRoot).independentVersioning();
+        String changelogSection = readChangelogSection(repoRoot.resolve("CHANGELOG.md"),
+            independent ? tag : releaseVersion, independent);
         Files.createDirectories(outputPath.getParent());
         if (changelogSection != null) {
             Files.write(outputPath, Collections.singletonList(changelogSection), StandardCharsets.UTF_8);
@@ -43,7 +46,7 @@ public final class ReleaseNotesGenerator {
         Files.write(outputPath, Collections.singletonList(rendered), StandardCharsets.UTF_8);
     }
 
-    private String readChangelogSection(Path changelogPath, String releaseVersion) throws IOException {
+    private String readChangelogSection(Path changelogPath, String releaseVersion, boolean independent) throws IOException {
         if (!Files.exists(changelogPath)) {
             return null;
         }
@@ -52,7 +55,15 @@ public final class ReleaseNotesGenerator {
         StringBuilder builder = new StringBuilder();
         boolean capture = false;
         for (String line : lines) {
-            if (line.startsWith(heading)) {
+            boolean matches = line.startsWith(heading);
+            if (independent && line.startsWith("## ") && line.contains(" - ")) {
+                String tags = line.substring(3, line.indexOf(" - "));
+                matches = Arrays.asList(tags.split(", ")).contains(releaseVersion);
+            }
+            if (capture && line.startsWith("## ") && !matches) {
+                break;
+            }
+            if (matches) {
                 capture = true;
             }
             if (!capture) {
@@ -62,9 +73,6 @@ public final class ReleaseNotesGenerator {
                 builder.append('\n');
             }
             builder.append(line);
-            if (capture && line.startsWith("## ") && !line.startsWith(heading) && builder.length() > 0) {
-                break;
-            }
         }
         String value = builder.toString().trim();
         if (value.isEmpty()) {
