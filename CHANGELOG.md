@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.16.1 - 2026-12-08
+
+### Patch Changes
+
+- Allow independent Maven releases to keep reactor dependency versions in a local POM property pinned to a literal version. (packages: javachanges)
+
 ## 1.16.0 - 2026-12-08
 
 ### Minor Changes
