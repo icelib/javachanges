@@ -5,11 +5,6 @@ on:
     branches:
       - snapshot
   workflow_dispatch:
-    inputs:
-      snapshot_build_stamp:
-        description: Optional explicit snapshot build stamp
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -54,33 +49,17 @@ jobs:
           ./mvnw -B -DskipTests exec:java
           -Dexec.args="ensure-gpg-public-key --directory $GITHUB_WORKSPACE"
 
-      - name: Resolve snapshot build stamp
-        id: snapshot_build_stamp
-        env:
-          INPUT_SNAPSHOT_BUILD_STAMP: ${{ inputs.snapshot_build_stamp }}
-        run: |
-          if [ -n "$INPUT_SNAPSHOT_BUILD_STAMP" ]; then
-            value="$INPUT_SNAPSHOT_BUILD_STAMP"
-          else
-            value="${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}.$(git rev-parse --short HEAD)"
-          fi
-          echo "value=$value" >> "$GITHUB_OUTPUT"
-
-      - name: Assert snapshot revision
-        env:
-          JAVACHANGES_SNAPSHOT_BUILD_STAMP: ${{ steps.snapshot_build_stamp.outputs.value }}
-        run: |
-          ./mvnw -B -DskipTests compile exec:java \
-            -Dexec.args="assert-snapshot --directory $GITHUB_WORKSPACE"
-
       - name: Resolve snapshot publish revision
         id: snapshot_revision
-        env:
-          JAVACHANGES_SNAPSHOT_BUILD_STAMP: ${{ steps.snapshot_build_stamp.outputs.value }}
         run: |
-          current_revision="$(./mvnw -q -DskipTests compile exec:java -Dexec.args="version --directory $GITHUB_WORKSPACE" | tail -n 1)"
-          base_revision="${current_revision%-SNAPSHOT}"
-          resolved_revision="${base_revision}-${JAVACHANGES_SNAPSHOT_BUILD_STAMP}-SNAPSHOT"
+          plan_file="$GITHUB_WORKSPACE/target/javachanges-snapshot-plan.json"
+          ./mvnw -q -DskipTests compile exec:java \
+            -Dexec.args="plan --directory $GITHUB_WORKSPACE --format json" > "$plan_file"
+          resolved_revision="$(jq -er '.plan.nextSnapshotVersion' "$plan_file")"
+          case "$resolved_revision" in
+            *-SNAPSHOT) ;;
+            *) echo "Release plan did not resolve a snapshot version: $resolved_revision" >&2; exit 1 ;;
+          esac
           echo "value=${resolved_revision}" >> "$GITHUB_OUTPUT"
 
       - name: Publish snapshot with Central publishing plugin

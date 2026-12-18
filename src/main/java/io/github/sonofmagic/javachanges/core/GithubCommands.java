@@ -27,6 +27,9 @@ final class GithubReleasePlanCommand extends AbstractCliCommand {
     @Option(names = "--release-branch", description = "Release plan branch name.")
     private String releaseBranch;
 
+    @Option(names = "--source-branch", description = "Branch that supplies pending changesets.")
+    private String sourceBranch;
+
     @Option(names = "--execute", arity = "0..1", fallbackValue = "true", defaultValue = "false",
         description = "Call GitHub through gh instead of a dry run.")
     private boolean execute;
@@ -44,6 +47,7 @@ final class GithubReleasePlanCommand extends AbstractCliCommand {
             option("github-repo", githubRepo),
             option("target-branch", targetBranch),
             option("release-branch", releaseBranch),
+            option("source-branch", sourceBranch),
             flag("execute", execute),
             flag("write-plan-files", writePlanFiles),
             option("format", format)
@@ -222,13 +226,17 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
     private String renderMavenTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
         String baseBranch = config.baseBranch();
         String releaseBranch = config.releaseBranch();
-        return ""
+        String sourceBranch = config.releasePlanSourceBranch();
+        boolean releasePlanFromAlternateBranch = !sourceBranch.equals(baseBranch);
+        String sourceBranchOption = releasePlanFromAlternateBranch ? " --source-branch " + sourceBranch : "";
+        String writePlanFiles = releasePlanFromAlternateBranch ? "true" : "false";
+        String template = ""
             + "name: javachanges Release\n"
             + "\n"
             + "on:\n"
             + "  push:\n"
             + "    branches:\n"
-            + "      - " + baseBranch + "\n"
+            + "      - " + sourceBranch + "\n"
             + "  pull_request:\n"
             + "    types:\n"
             + "      - closed\n"
@@ -248,6 +256,7 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "    steps:\n"
             + "      - uses: actions/checkout@v5\n"
             + "        with:\n"
+            + "          ref: " + sourceBranch + "\n"
             + "          fetch-depth: 0\n"
             + "      - uses: actions/setup-java@v5\n"
             + "        with:\n"
@@ -260,7 +269,7 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
             + "        run: >\n"
             + "          mvn -B io.github.sonofmagic:javachanges:${JAVACHANGES_VERSION}:run\n"
-            + "          -Djavachanges.args=\"github-release-plan --directory $GITHUB_WORKSPACE --write-plan-files false --execute true\"\n"
+            + "          -Djavachanges.args=\"github-release-plan --directory $GITHUB_WORKSPACE" + sourceBranchOption + " --write-plan-files " + writePlanFiles + " --execute true\"\n"
             + "\n"
             + "  publish:\n"
             + "    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == '" + baseBranch + "' && github.event.pull_request.head.ref == '" + releaseBranch + "'\n"
@@ -302,18 +311,23 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "        run: >\n"
             + "          mvn -B io.github.sonofmagic:javachanges:${JAVACHANGES_VERSION}:run\n"
             + "          -Djavachanges.args=\"github-release-from-plan --directory $GITHUB_WORKSPACE --fresh true --release-notes-file target/release-notes.md --execute true\"\n";
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncSteps(config, true) : "");
     }
 
     private String renderGradleTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
         String baseBranch = config.baseBranch();
         String releaseBranch = config.releaseBranch();
-        return ""
+        String sourceBranch = config.releasePlanSourceBranch();
+        boolean releasePlanFromAlternateBranch = !sourceBranch.equals(baseBranch);
+        String sourceBranchOption = releasePlanFromAlternateBranch ? " --source-branch " + sourceBranch : "";
+        String writePlanFiles = releasePlanFromAlternateBranch ? "true" : "false";
+        String template = ""
             + "name: javachanges Release\n"
             + "\n"
             + "on:\n"
             + "  push:\n"
             + "    branches:\n"
-            + "      - " + baseBranch + "\n"
+            + "      - " + sourceBranch + "\n"
             + "  pull_request:\n"
             + "    types:\n"
             + "      - closed\n"
@@ -334,6 +348,7 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "    steps:\n"
             + "      - uses: actions/checkout@v5\n"
             + "        with:\n"
+            + "          ref: " + sourceBranch + "\n"
             + "          fetch-depth: 0\n"
             + "      - uses: actions/setup-java@v5\n"
             + "        with:\n"
@@ -349,7 +364,7 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "      - name: Create or update release pull request\n"
             + "        env:\n"
             + "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
-            + "        run: java -jar \"$JAVACHANGES_JAR\" github-release-plan --directory \"$GITHUB_WORKSPACE\" --write-plan-files false --execute true\n"
+            + "        run: java -jar \"$JAVACHANGES_JAR\" github-release-plan --directory \"$GITHUB_WORKSPACE\"" + sourceBranchOption + " --write-plan-files " + writePlanFiles + " --execute true\n"
             + "\n"
             + "  publish:\n"
             + "    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == '" + baseBranch + "' && github.event.pull_request.head.ref == '" + releaseBranch + "'\n"
@@ -386,5 +401,48 @@ final class InitGithubActionsCommand extends AbstractCliCommand {
             + "        env:\n"
             + "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
             + "        run: java -jar \"$JAVACHANGES_JAR\" github-release-from-plan --directory \"$GITHUB_WORKSPACE\" --fresh true --release-notes-file target/release-notes.md --execute true\n";
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncSteps(config, false) : "");
+    }
+
+    private String renderSnapshotSyncSteps(ChangesetConfigSupport.ChangesetConfig config, boolean maven) {
+        String snapshotBranch = config.snapshotBranch();
+        String syncCommand = maven
+            ? "          mvn -B io.github.sonofmagic:javachanges:${JAVACHANGES_VERSION}:run \\\n"
+                + "            \"-Djavachanges.args=sync-snapshot --directory $GITHUB_WORKSPACE/snapshot-source --release-plan-file $GITHUB_WORKSPACE/.changesets/release-plan.json --apply true\"\n"
+            : "          java -jar \"$JAVACHANGES_JAR\" sync-snapshot --directory \"$GITHUB_WORKSPACE/snapshot-source\" --release-plan-file \"$GITHUB_WORKSPACE/.changesets/release-plan.json\" --apply true\n";
+        return "      - name: Check out snapshot branch for synchronization\n"
+            + "        if: steps.release.outputs.should_publish == 'true'\n"
+            + "        uses: actions/checkout@v5\n"
+            + "        with:\n"
+            + "          ref: " + snapshotBranch + "\n"
+            + "          path: snapshot-source\n"
+            + "          fetch-depth: 0\n"
+            + "      - name: Prepare snapshot synchronization pull request\n"
+            + "        if: steps.release.outputs.should_publish == 'true'\n"
+            + "        env:\n"
+            + "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+            + "          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}\n"
+            + "        run: |\n"
+            + "          test -f \"$GITHUB_WORKSPACE/.changesets/release-plan.json\"\n"
+            + "          cp \"$GITHUB_WORKSPACE/CHANGELOG.md\" \"$GITHUB_WORKSPACE/snapshot-source/CHANGELOG.md\"\n"
+            + syncCommand
+            + "          cd \"$GITHUB_WORKSPACE/snapshot-source\"\n"
+            + "          git config user.name \"github-actions[bot]\"\n"
+            + "          git config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"\n"
+            + "          git switch -C changeset-sync/snapshot\n"
+            + "          git add -A\n"
+            + "          if git diff --cached --quiet; then exit 0; fi\n"
+            + "          git commit -m \"chore(release): sync snapshot after ${RELEASE_TAG}\"\n"
+            + "          expected=\"$(git ls-remote origin refs/heads/changeset-sync/snapshot | cut -f1)\"\n"
+            + "          if [ -n \"$expected\" ]; then\n"
+            + "            git push --force-with-lease=refs/heads/changeset-sync/snapshot:$expected origin HEAD:refs/heads/changeset-sync/snapshot\n"
+            + "          else\n"
+            + "            git push origin HEAD:refs/heads/changeset-sync/snapshot\n"
+            + "          fi\n"
+            + "          if [ -z \"$(gh pr list --base " + snapshotBranch + " --head changeset-sync/snapshot --state open --json number --jq '.[0].number')\" ]; then\n"
+            + "            gh pr create --base " + snapshotBranch + " --head changeset-sync/snapshot \\\n"
+            + "              --title \"chore(release): sync snapshot after ${RELEASE_TAG}\" \\\n"
+            + "              --body \"Advance the snapshot branch after ${RELEASE_TAG}.\"\n"
+            + "          fi\n";
     }
 }

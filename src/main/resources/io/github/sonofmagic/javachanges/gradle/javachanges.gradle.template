@@ -199,6 +199,12 @@ registerJavaChangesTask('javachangesPlan', 'plan', 'Render or apply the release 
     addOption(args, 'format', '--format')
 }
 
+registerJavaChangesTask('javachangesSyncSnapshot', 'sync-snapshot', 'Remove consumed release changesets from a snapshot branch.') { args ->
+    addOption(args, 'releasePlanFile', '--release-plan-file')
+    addOption(args, 'tag', '--tag')
+    addFlag(args, 'apply', '--apply')
+}
+
 registerJavaChangesTask('javachangesApplyPlan', 'plan', 'Apply the pending release plan.') { args ->
     args.add('--apply')
     args.add('true')
@@ -366,6 +372,7 @@ registerJavaChangesTask('javachangesGithubReleasePlan', 'github-release-plan', '
     addOption(args, 'githubRepo', '--github-repo')
     addOption(args, 'targetBranch', '--target-branch')
     addOption(args, 'releaseBranch', '--release-branch')
+    addOption(args, 'sourceBranch', '--source-branch')
     addFlag(args, 'execute', '--execute')
     addOption(args, 'writePlanFiles', '--write-plan-files')
     addOption(args, 'format', '--format')
@@ -405,6 +412,7 @@ registerJavaChangesTask('javachangesGitlabReleasePlan', 'gitlab-release-plan', '
     addOption(args, 'projectId', '--project-id')
     addOption(args, 'targetBranch', '--target-branch')
     addOption(args, 'releaseBranch', '--release-branch')
+    addOption(args, 'sourceBranch', '--source-branch')
     addFlag(args, 'execute', '--execute')
     addOption(args, 'writePlanFiles', '--write-plan-files')
     addOption(args, 'format', '--format')

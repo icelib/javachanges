@@ -681,7 +681,7 @@ class JavaChangesCliTest {
     void statusDerivesNextReleaseFromReleaseQualifiedVersionAndPatch(@TempDir Path tempDir) throws Exception {
         Path repoRoot = createLiteralRepository(tempDir, false);
         Path pomPath = repoRoot.resolve("pom.xml");
-        Files.write(pomPath, read(pomPath).replace("1.1.1-SNAPSHOT", "1.2.2-RELEASE")
+        Files.write(pomPath, read(pomPath).replace("1.1.1-SNAPSHOT", "1.2.5-RELEASE")
             .getBytes(StandardCharsets.UTF_8));
         Path changesetsDir = repoRoot.resolve(".changesets");
         Files.createDirectories(changesetsDir);
@@ -698,9 +698,9 @@ class JavaChangesCliTest {
 
         assertEquals(0, result.exitCode);
         JsonNode plan = ReleaseJsonUtils.readTree(result.stdout).get("plan");
-        assertEquals("1.2.2-RELEASE", plan.get("currentRevision").asText());
-        assertEquals("1.2.3", plan.get("releaseVersion").asText());
-        assertEquals("1.2.3-SNAPSHOT", plan.get("nextSnapshotVersion").asText());
+        assertEquals("1.2.5-RELEASE", plan.get("currentRevision").asText());
+        assertEquals("1.2.6", plan.get("releaseVersion").asText());
+        assertEquals("1.2.6-SNAPSHOT", plan.get("nextSnapshotVersion").asText());
     }
 
     @Test
@@ -720,6 +720,52 @@ class JavaChangesCliTest {
         String pom = read(repoRoot.resolve("pom.xml"));
         assertTrue(pom.contains("<version>1.2.0</version>"));
         assertFalse(pom.contains("<revision>"));
+    }
+
+    @Test
+    void syncSnapshotConsumesReleasedChangesetsWithoutChangingVersionFile(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createLiteralRepository(tempDir, true);
+        Path changesetsDir = repoRoot.resolve(".changesets");
+        Files.createDirectories(changesetsDir);
+        Files.write(changesetsDir.resolve("release-plan.json"), (
+            "{\n" +
+                "  \"releaseVersion\": \"1.2.6\",\n" +
+                "  \"nextSnapshotVersion\": \"1.2.6-SNAPSHOT\",\n" +
+                "  \"changesets\": [{\"file\": \"patch-release.md\"}]\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+        Path changeset = writeChangeset(repoRoot,
+            "patch-release.md",
+            "---\n" +
+                "\"fixture-app\": patch\n" +
+                "---\n\n" +
+                "release snapshot sync\n");
+
+        ExecutionResult result = execute("sync-snapshot", "--directory", repoRoot.toString(), "--apply", "true");
+
+        assertEquals(0, result.exitCode);
+        assertTrue(read(repoRoot.resolve("pom.xml")).contains("1.1.1-SNAPSHOT"));
+        assertFalse(Files.exists(changeset));
+        assertFalse(Files.exists(changesetsDir.resolve("release-plan.json")));
+        assertTrue(result.stdout.contains("Kept snapshot version file unchanged"));
+    }
+
+    @Test
+    void syncSnapshotKeepsExternalReleasePlanManifest(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createLiteralRepository(tempDir, true);
+        Path externalPlan = tempDir.resolve("release-plan.json");
+        Files.write(externalPlan, (
+            "{\n" +
+                "  \"releaseVersion\": \"1.2.6\",\n" +
+                "  \"nextSnapshotVersion\": \"1.2.6-SNAPSHOT\",\n" +
+                "  \"changesets\": []\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+
+        ExecutionResult result = execute("sync-snapshot", "--directory", repoRoot.toString(),
+            "--release-plan-file", externalPlan.toString(), "--apply", "true");
+
+        assertEquals(0, result.exitCode, result.stderr);
+        assertTrue(Files.exists(externalPlan));
+        assertTrue(read(repoRoot.resolve("pom.xml")).contains("1.1.1-SNAPSHOT"));
     }
 
     @Test
@@ -829,6 +875,44 @@ class JavaChangesCliTest {
         assertEquals("1.1.1-SNAPSHOT", plan.get("nextSnapshotVersion").asText());
         assertEquals("javachanges add --directory " + repoRoot
             + " --summary \"describe the change\" --release patch", root.get("nextCommands").get(0).asText());
+    }
+
+    @Test
+    void statusWithoutChangesetsDerivesSnapshotFromReleaseQualifiedVersion(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createLiteralRepository(tempDir, false);
+        Path pomPath = repoRoot.resolve("pom.xml");
+        Files.write(pomPath, read(pomPath).replace("1.1.1-SNAPSHOT", "1.2.5-RELEASE")
+            .getBytes(StandardCharsets.UTF_8));
+        Files.createDirectories(repoRoot.resolve(".changesets"));
+        Files.write(repoRoot.resolve(".changesets").resolve("config.jsonc"), (
+            "{\"releaseVersionSuffix\": \"-RELEASE\"}\n").getBytes(StandardCharsets.UTF_8));
+
+        ExecutionResult result = execute("status", "--directory", repoRoot.toString(), "--format", "json");
+
+        assertEquals(0, result.exitCode);
+        JsonNode plan = ReleaseJsonUtils.readTree(result.stdout).get("plan");
+        assertFalse(plan.get("hasPendingChangesets").asBoolean());
+        assertEquals("1.2.5-SNAPSHOT", plan.get("nextSnapshotVersion").asText());
+    }
+
+    @Test
+    void statusWithoutChangesetsUsesLatestReleaseTagAsSnapshotBaseline(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createLiteralRepository(tempDir, true);
+        Files.createDirectories(repoRoot.resolve(".changesets"));
+        Files.write(repoRoot.resolve(".changesets").resolve("config.jsonc"), (
+            "{\"releaseVersionSuffix\": \"-RELEASE\"}\n").getBytes(StandardCharsets.UTF_8));
+        run(repoRoot, "git", "config", "user.name", "tester");
+        run(repoRoot, "git", "config", "user.email", "tester@example.com");
+        run(repoRoot, "git", "add", "pom.xml", ".changesets/config.jsonc");
+        run(repoRoot, "git", "commit", "-m", "initial");
+        run(repoRoot, "git", "tag", "v1.2.6");
+
+        ExecutionResult result = execute("status", "--directory", repoRoot.toString(), "--format", "json");
+
+        assertEquals(0, result.exitCode);
+        JsonNode plan = ReleaseJsonUtils.readTree(result.stdout).get("plan");
+        assertEquals("v1.2.6", plan.get("latestWholeRepoTag").asText());
+        assertEquals("1.2.6-SNAPSHOT", plan.get("nextSnapshotVersion").asText());
     }
 
     @Test
@@ -1563,6 +1647,7 @@ class JavaChangesCliTest {
             "--directory", repoRoot.toString(),
             "--snapshot", "true",
             "--module", "fixture-app",
+            "--snapshot-version-mode", "stamped",
             "--snapshot-build-stamp", "20260428.000000.test",
             "--allow-dirty", "true"
         );
@@ -1609,6 +1694,7 @@ class JavaChangesCliTest {
             "publish",
             "--directory", repoRoot.toString(),
             "--snapshot", "true",
+            "--snapshot-version-mode", "stamped",
             "--snapshot-build-stamp", "20260428.000000.test",
             "--allow-dirty", "true"
         );
@@ -1630,6 +1716,7 @@ class JavaChangesCliTest {
             "gradle-publish",
             "--directory", repoRoot.toString(),
             "--snapshot", "true",
+            "--snapshot-version-mode", "stamped",
             "--snapshot-build-stamp", "20260428.000000.test",
             "--allow-dirty", "true"
         );
@@ -1710,7 +1797,9 @@ class JavaChangesCliTest {
         Files.write(repoRoot.resolve(".changesets").resolve("config.json"), (
             "{\n" +
                 "  \"baseBranch\": \"develop\",\n" +
-                "  \"snapshotBranch\": \"snapshot-dev\"\n" +
+                "  \"snapshotBranch\": \"snapshot-dev\",\n" +
+                "  \"releasePlanSourceBranch\": \"snapshot-dev\",\n" +
+                "  \"releaseVersionSuffix\": \"-RELEASE\"\n" +
                 "}\n").getBytes(StandardCharsets.UTF_8));
 
         ExecutionResult result = execute(
@@ -1727,13 +1816,14 @@ class JavaChangesCliTest {
         assertTrue(root.has("release_plan_mr"));
         assertTrue(root.has("release_tag"));
         assertTrue(root.has("publish_release"));
+        assertTrue(root.has("sync_snapshot"));
         assertTrue(yaml.contains("JAVACHANGES_VERSION: \"1.4.1\""));
         assertTrue(yaml.contains("git rev-parse --git-path info/exclude"));
         assertTrue(yaml.contains("grep -Fqx '/.m2/repository/' \"${git_exclude_file}\""));
         assertFalse(yaml.contains("'/.m2/' \"${git_exclude_file}\""));
         assertTrue(yaml.contains("run_javachanges()"));
         assertTrue(yaml.contains("mvn --batch-mode --non-recursive \"io.github.sonofmagic:javachanges:${JAVACHANGES_VERSION}:run\""));
-        assertTrue(yaml.contains("run_javachanges \"gitlab-release-plan --write-plan-files false\""));
+        assertTrue(yaml.contains("run_javachanges \"gitlab-release-plan --source-branch snapshot-dev --write-plan-files true\""));
         assertTrue(yaml.contains("run_javachanges \"gitlab-tag-from-plan --fresh true --fallback-from-release-commit true\""));
         assertTrue(yaml.contains("run_javachanges \"publish\""));
         assertTrue(yaml.contains("run_javachanges \"gitlab-release --ignore-catalog-validation true\""));
@@ -1825,6 +1915,37 @@ class JavaChangesCliTest {
     }
 
     @Test
+    void initGithubActionsAddsSnapshotSyncWhenReleasePlanUsesSnapshotBranch(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createRepository(tempDir, false);
+        Files.createDirectories(repoRoot.resolve(".changesets"));
+        Files.write(repoRoot.resolve(".changesets").resolve("config.json"), (
+            "{\n" +
+                "  \"baseBranch\": \"main\",\n" +
+                "  \"releaseBranch\": \"changeset-release/main\",\n" +
+                "  \"snapshotBranch\": \"snapshot\",\n" +
+                "  \"releasePlanSourceBranch\": \"snapshot\",\n" +
+                "  \"releaseVersionSuffix\": \"-RELEASE\"\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+
+        ExecutionResult result = execute(
+            "init-github-actions",
+            "--directory", repoRoot.toString(),
+            "--output", ".github/workflows/generated-release.yml",
+            "--javachanges-version", "1.8.0",
+            "--build-tool", "maven"
+        );
+
+        assertEquals(0, result.exitCode);
+        String yaml = read(repoRoot.resolve(".github/workflows/generated-release.yml"));
+        JsonNode root = assertYamlObject(yaml);
+        assertTrue(root.get("jobs").has("publish"));
+        assertTrue(yaml.contains("github-release-plan --directory $GITHUB_WORKSPACE --source-branch snapshot --write-plan-files true --execute true"));
+        assertTrue(yaml.contains("--release-plan-file $GITHUB_WORKSPACE/.changesets/release-plan.json"));
+        assertTrue(yaml.contains("gh pr create --base snapshot --head changeset-sync/snapshot"));
+        assertTrue(yaml.contains("ref: snapshot\n          path: snapshot-source"));
+    }
+
+    @Test
     void initGithubActionsWritesGradleWorkflow(@TempDir Path tempDir) throws Exception {
         Path repoRoot = createGradleRepository(tempDir, false);
         Files.createDirectories(repoRoot.resolve(".changesets"));
@@ -1871,7 +1992,8 @@ class JavaChangesCliTest {
         Files.write(repoRoot.resolve(".changesets").resolve("config.json"), (
             "{\n" +
                 "  \"baseBranch\": \"develop\",\n" +
-                "  \"snapshotBranch\": \"snapshot-dev\"\n" +
+                "  \"snapshotBranch\": \"snapshot-dev\",\n" +
+                "  \"releasePlanSourceBranch\": \"snapshot-dev\"\n" +
                 "}\n").getBytes(StandardCharsets.UTF_8));
 
         ExecutionResult result = execute(
@@ -1889,12 +2011,15 @@ class JavaChangesCliTest {
         assertTrue(root.has("release_plan_mr"));
         assertTrue(root.has("release_tag"));
         assertTrue(root.has("publish_release"));
+        assertTrue(root.has("sync_snapshot"));
+        assertTrue(yaml.contains("sync-snapshot --directory \"$CI_PROJECT_DIR\" --release-plan-file /tmp/javachanges-release-plan.json --apply true"));
         assertTrue(yaml.contains("image: eclipse-temurin:17"));
         assertTrue(yaml.contains("GRADLE_USER_HOME: \"$CI_PROJECT_DIR/.gradle\""));
         assertTrue(yaml.contains("curl -fsSL"));
         assertTrue(yaml.contains("./gradlew --no-daemon build"));
         assertTrue(yaml.contains("gitlab-release-plan"));
-        assertTrue(yaml.contains("--write-plan-files false"));
+        assertTrue(yaml.contains("--source-branch \"snapshot-dev\""));
+        assertTrue(yaml.contains("--write-plan-files true"));
         assertTrue(yaml.contains("gitlab-tag-from-plan --directory \"$CI_PROJECT_DIR\" --fresh true --fallback-from-release-commit true --execute true"));
         assertTrue(yaml.contains("gradle-publish --directory \"$CI_PROJECT_DIR\" --execute true"));
         assertTrue(yaml.contains("gitlab-release --directory \"$CI_PROJECT_DIR\" --ignore-catalog-validation true --execute true"));

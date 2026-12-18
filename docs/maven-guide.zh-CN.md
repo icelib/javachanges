@@ -81,6 +81,7 @@ mvn javachanges:next
 mvn javachanges:add -Djavachanges.summary="add release notes command" -Djavachanges.release=minor
 mvn javachanges:plan
 mvn javachanges:plan -Djavachanges.apply=true
+mvn javachanges:sync-snapshot -Djavachanges.apply=true -Djavachanges.releasePlanFile=.changesets/release-plan.json
 mvn javachanges:validate
 mvn javachanges:init-gradle-tasks -Djavachanges.directory=/path/to/gradle-repo -Djavachanges.apply=true
 mvn javachanges:init-env

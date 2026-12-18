@@ -184,7 +184,7 @@ public final class ReleaseAutomationSupport {
         }
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("releaseVersion", release.releaseVersion);
-        payload.put("nextSnapshotVersion", release.independent ? null : BuildModelSupport.readRevision(repoRoot));
+        payload.put("nextSnapshotVersion", release.independent ? null : release.releaseVersion + "-SNAPSHOT");
         payload.put("releaseLevel", null);
         payload.put("tagStrategy", release.tagStrategy.id);
         payload.put("tags", release.tagNames());

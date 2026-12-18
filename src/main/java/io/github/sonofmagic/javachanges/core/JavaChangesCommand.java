@@ -23,6 +23,7 @@ import java.nio.file.Path;
         StatusCommand.class,
         ValidateCommand.class,
         PlanCommand.class,
+        SyncSnapshotCommand.class,
         ManifestFieldCommand.class,
         VersionCommand.class,
         ModulesCommand.class,

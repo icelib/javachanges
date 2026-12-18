@@ -4,6 +4,8 @@ description: javachanges 命令总览，覆盖发布计划、环境检查和发�
 
 # javachanges CLI 命令参考
 
+`sync-snapshot` 用于正式发布后从 snapshot 分支清除已包含在正式版本中的 changeset 和计划文件，不会改写 snapshot 版本文件。`plain` 模式下，snapshot 发布会根据待发布 changeset 和最新正式 tag 计算实际产物版本。
+
 
 ## 1. 概述
 

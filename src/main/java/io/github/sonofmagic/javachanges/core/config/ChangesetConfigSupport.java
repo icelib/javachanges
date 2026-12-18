@@ -25,16 +25,19 @@ public final class ChangesetConfigSupport {
         String baseBranch = field(json, "baseBranch");
         String releaseBranch = field(json, "releaseBranch");
         String snapshotBranch = field(json, "snapshotBranch");
+        String releasePlanSourceBranch = field(json, "releasePlanSourceBranch");
         String releasePlanVersionMode = field(json, "releasePlanVersionMode");
         String snapshotVersionMode = field(json, "snapshotVersionMode");
         String tagStrategy = field(json, "tagStrategy");
         String versioningMode = field(json, "versioningMode");
         String releaseVersionSuffix = field(json, "releaseVersionSuffix");
-        return ChangesetConfig.fromValues(baseBranch, releaseBranch, snapshotBranch, releasePlanVersionMode,
+        return ChangesetConfig.fromValues(baseBranch, releaseBranch, snapshotBranch, releasePlanSourceBranch,
+            releasePlanVersionMode,
             snapshotVersionMode, tagStrategy, releaseVersionSuffix, versioningMode,
             ReleaseTextUtils.trimToNull(baseBranch) != null,
             ReleaseTextUtils.trimToNull(releaseBranch) != null,
             ReleaseTextUtils.trimToNull(snapshotBranch) != null,
+            ReleaseTextUtils.trimToNull(releasePlanSourceBranch) != null,
             ReleaseTextUtils.trimToNull(releasePlanVersionMode) != null,
             ReleaseTextUtils.trimToNull(snapshotVersionMode) != null,
             ReleaseTextUtils.trimToNull(tagStrategy) != null,
@@ -132,6 +135,7 @@ public final class ChangesetConfigSupport {
         private final String baseBranch;
         private final String releaseBranch;
         private final String snapshotBranch;
+        private final String releasePlanSourceBranch;
         private final ReleasePlanVersionMode releasePlanVersionMode;
         private final SnapshotVersionMode snapshotVersionMode;
         private final ReleaseTagStrategy tagStrategy;
@@ -140,22 +144,26 @@ public final class ChangesetConfigSupport {
         private final boolean explicitBaseBranch;
         private final boolean explicitReleaseBranch;
         private final boolean explicitSnapshotBranch;
+        private final boolean explicitReleasePlanSourceBranch;
         private final boolean explicitReleasePlanVersionMode;
         private final boolean explicitSnapshotVersionMode;
         private final boolean explicitTagStrategy;
         private final boolean explicitReleaseVersionSuffix;
 
         private ChangesetConfig(String baseBranch, String releaseBranch, String snapshotBranch,
+                                String releasePlanSourceBranch,
                                 ReleasePlanVersionMode releasePlanVersionMode, SnapshotVersionMode snapshotVersionMode,
                                 ReleaseTagStrategy tagStrategy,
                                 String releaseVersionSuffix, boolean independentVersioning,
                                 boolean explicitBaseBranch, boolean explicitReleaseBranch,
-                                boolean explicitSnapshotBranch, boolean explicitReleasePlanVersionMode,
+                                boolean explicitSnapshotBranch, boolean explicitReleasePlanSourceBranch,
+                                boolean explicitReleasePlanVersionMode,
                                 boolean explicitSnapshotVersionMode,
                                 boolean explicitTagStrategy, boolean explicitReleaseVersionSuffix) {
             this.baseBranch = baseBranch;
             this.releaseBranch = releaseBranch;
             this.snapshotBranch = snapshotBranch;
+            this.releasePlanSourceBranch = releasePlanSourceBranch;
             this.releasePlanVersionMode = releasePlanVersionMode;
             this.snapshotVersionMode = snapshotVersionMode;
             this.tagStrategy = tagStrategy;
@@ -164,6 +172,7 @@ public final class ChangesetConfigSupport {
             this.explicitBaseBranch = explicitBaseBranch;
             this.explicitReleaseBranch = explicitReleaseBranch;
             this.explicitSnapshotBranch = explicitSnapshotBranch;
+            this.explicitReleasePlanSourceBranch = explicitReleasePlanSourceBranch;
             this.explicitReleasePlanVersionMode = explicitReleasePlanVersionMode;
             this.explicitSnapshotVersionMode = explicitSnapshotVersionMode;
             this.explicitTagStrategy = explicitTagStrategy;
@@ -171,16 +180,17 @@ public final class ChangesetConfigSupport {
         }
 
         public static ChangesetConfig defaults() {
-            return new ChangesetConfig("main", "changeset-release/main", "snapshot", ReleasePlanVersionMode.RELEASE,
-                SnapshotVersionMode.STAMPED, ReleaseTagStrategy.WHOLE_REPO, "", false, false, false, false, false, false,
-                false, false);
+            return new ChangesetConfig("main", "changeset-release/main", "snapshot", "main",
+                ReleasePlanVersionMode.RELEASE, SnapshotVersionMode.STAMPED, ReleaseTagStrategy.WHOLE_REPO, "",
+                false, false, false, false, false, false, false, false, false);
         }
 
         static ChangesetConfig fromValues(String baseBranch, String releaseBranch, String snapshotBranch) {
-            return fromValues(baseBranch, releaseBranch, snapshotBranch, null, null, null, null, null,
+            return fromValues(baseBranch, releaseBranch, snapshotBranch, null, null, null, null, null, null,
                 ReleaseTextUtils.trimToNull(baseBranch) != null,
                 ReleaseTextUtils.trimToNull(releaseBranch) != null,
                 ReleaseTextUtils.trimToNull(snapshotBranch) != null,
+                false,
                 false,
                 false,
                 false,
@@ -188,10 +198,12 @@ public final class ChangesetConfigSupport {
         }
 
         static ChangesetConfig fromValues(String baseBranch, String releaseBranch, String snapshotBranch,
+                                          String releasePlanSourceBranch,
                                           String releasePlanVersionMode, String snapshotVersionMode,
                                           String tagStrategy, String releaseVersionSuffix, String versioningMode,
                                           boolean explicitBaseBranch, boolean explicitReleaseBranch,
-                                          boolean explicitSnapshotBranch, boolean explicitReleasePlanVersionMode,
+                                          boolean explicitSnapshotBranch, boolean explicitReleasePlanSourceBranch,
+                                          boolean explicitReleasePlanVersionMode,
                                           boolean explicitSnapshotVersionMode,
                                           boolean explicitTagStrategy, boolean explicitReleaseVersionSuffix) {
             String resolvedBaseBranch = ReleaseTextUtils.trimToNull(baseBranch);
@@ -207,6 +219,11 @@ public final class ChangesetConfigSupport {
             String resolvedSnapshotBranch = ReleaseTextUtils.trimToNull(snapshotBranch);
             if (resolvedSnapshotBranch == null) {
                 resolvedSnapshotBranch = "snapshot";
+            }
+
+            String resolvedReleasePlanSourceBranch = ReleaseTextUtils.trimToNull(releasePlanSourceBranch);
+            if (resolvedReleasePlanSourceBranch == null) {
+                resolvedReleasePlanSourceBranch = resolvedBaseBranch;
             }
 
             ReleasePlanVersionMode resolvedReleasePlanVersionMode =
@@ -231,9 +248,10 @@ public final class ChangesetConfigSupport {
             }
 
             return new ChangesetConfig(resolvedBaseBranch, resolvedReleaseBranch, resolvedSnapshotBranch,
+                resolvedReleasePlanSourceBranch,
                 resolvedReleasePlanVersionMode, resolvedSnapshotVersionMode, resolvedTagStrategy,
                 resolvedReleaseVersionSuffix, independent, explicitBaseBranch, explicitReleaseBranch, explicitSnapshotBranch,
-                explicitReleasePlanVersionMode, explicitSnapshotVersionMode, explicitTagStrategy,
+                explicitReleasePlanSourceBranch, explicitReleasePlanVersionMode, explicitSnapshotVersionMode, explicitTagStrategy,
                 explicitReleaseVersionSuffix);
         }
 
@@ -247,6 +265,10 @@ public final class ChangesetConfigSupport {
 
         public String snapshotBranch() {
             return snapshotBranch;
+        }
+
+        public String releasePlanSourceBranch() {
+            return releasePlanSourceBranch;
         }
 
         public ReleasePlanVersionMode releasePlanVersionMode() {
@@ -279,6 +301,10 @@ public final class ChangesetConfigSupport {
 
         public boolean hasSnapshotBranch() {
             return explicitSnapshotBranch;
+        }
+
+        public boolean hasReleasePlanSourceBranch() {
+            return explicitReleasePlanSourceBranch;
         }
 
         public boolean hasReleasePlanVersionMode() {

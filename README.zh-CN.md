@@ -255,6 +255,7 @@ summary: automate javachanges self-release publishing via GitHub Actions
 - `status`
 - `validate`
 - `plan`
+- `sync-snapshot`
 - `manifest-field`
 - `version`
 - `write-settings`

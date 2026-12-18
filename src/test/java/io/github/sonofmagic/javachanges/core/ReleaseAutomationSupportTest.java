@@ -64,6 +64,28 @@ class ReleaseAutomationSupportTest {
         ReleaseAutomationSupport support = new ReleaseAutomationSupport(repoRoot);
 
         assertEquals("2.0.0", support.readManifestField("releaseVersion", true));
+        assertEquals("2.0.0-SNAPSHOT", support.readManifestField("nextSnapshotVersion", true));
         assertEquals("whole-repo", support.readManifestField("tagStrategy", true));
+    }
+
+    @Test
+    void readsFreshReleaseVersionFromReleaseQualifiedRevision(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = tempDir.resolve("repo");
+        Files.createDirectories(repoRoot.resolve(".changesets"));
+        Files.write(repoRoot.resolve(".changesets").resolve("config.jsonc"), (
+            "{\"releaseVersionSuffix\": \"-RELEASE\"}\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(repoRoot.resolve("pom.xml"), (
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n" +
+                "    <modelVersion>4.0.0</modelVersion>\n" +
+                "    <groupId>example</groupId>\n" +
+                "    <artifactId>fixture-app</artifactId>\n" +
+                "    <version>${revision}</version>\n" +
+                "    <properties><revision>2.0.0-RELEASE</revision></properties>\n" +
+                "</project>\n").getBytes(StandardCharsets.UTF_8));
+
+        ReleaseAutomationSupport support = new ReleaseAutomationSupport(repoRoot);
+
+        assertEquals("2.0.0", support.readManifestField("releaseVersion", true));
     }
 }

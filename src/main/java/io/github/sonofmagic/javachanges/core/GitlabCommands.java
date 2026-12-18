@@ -26,6 +26,9 @@ final class GitlabReleasePlanCommand extends AbstractCliCommand {
     @Option(names = "--release-branch", description = "Release plan branch name.")
     private String releaseBranch;
 
+    @Option(names = "--source-branch", description = "Branch that supplies pending changesets.")
+    private String sourceBranch;
+
     @Option(names = "--execute", arity = "0..1", fallbackValue = "true", defaultValue = "false",
         description = "Call the GitLab API instead of a dry run.")
     private boolean execute;
@@ -43,6 +46,7 @@ final class GitlabReleasePlanCommand extends AbstractCliCommand {
             option("project-id", projectId),
             option("target-branch", targetBranch),
             option("release-branch", releaseBranch),
+            option("source-branch", sourceBranch),
             flag("execute", execute),
             flag("write-plan-files", writePlanFiles),
             option("format", format)
@@ -199,7 +203,11 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
     private String renderMavenTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
         String baseBranch = config.baseBranch();
         String snapshotBranch = config.snapshotBranch();
-        return ""
+        String sourceBranch = config.releasePlanSourceBranch();
+        boolean releasePlanFromAlternateBranch = !sourceBranch.equals(baseBranch);
+        String sourceBranchOption = releasePlanFromAlternateBranch ? " --source-branch " + sourceBranch : "";
+        String writePlanFiles = releasePlanFromAlternateBranch ? "true" : "false";
+        String template = ""
             + "stages:\n"
             + "  - verify\n"
             + "  - release-plan\n"
@@ -249,9 +257,9 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "release_plan_mr:\n"
             + "  stage: release-plan\n"
             + "  script:\n"
-            + "    - run_javachanges \"gitlab-release-plan --write-plan-files false\"\n"
+            + "    - run_javachanges \"gitlab-release-plan" + sourceBranchOption + " --write-plan-files " + writePlanFiles + "\"\n"
             + "  rules:\n"
-            + "    - if: $CI_COMMIT_BRANCH == \"" + baseBranch + "\"\n"
+            + "    - if: $CI_COMMIT_BRANCH == \"" + sourceBranch + "\"\n"
             + "\n"
             + "release_tag:\n"
             + "  stage: tag\n"
@@ -274,12 +282,16 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "    - run_javachanges \"gitlab-release --ignore-catalog-validation true\"\n"
             + "  rules:\n"
             + "    - if: $CI_COMMIT_TAG\n";
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, true) : "");
     }
 
     private String renderGradleTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
         String baseBranch = config.baseBranch();
         String snapshotBranch = config.snapshotBranch();
-        return ""
+        String sourceBranch = config.releasePlanSourceBranch();
+        boolean releasePlanFromAlternateBranch = !sourceBranch.equals(baseBranch);
+        String writePlanFiles = releasePlanFromAlternateBranch ? "true" : "false";
+        String template = ""
             + "stages:\n"
             + "  - verify\n"
             + "  - release-plan\n"
@@ -328,10 +340,11 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "      gitlab-release-plan\n"
             + "      --directory \"$CI_PROJECT_DIR\"\n"
             + "      --project-id \"$CI_PROJECT_ID\"\n"
-            + "      --write-plan-files false\n"
+            + (releasePlanFromAlternateBranch ? "      --source-branch \"" + sourceBranch + "\"\n" : "")
+            + "      --write-plan-files " + writePlanFiles + "\n"
             + "      --execute true\n"
             + "  rules:\n"
-            + "    - if: $CI_COMMIT_BRANCH == \"" + baseBranch + "\"\n"
+            + "    - if: $CI_COMMIT_BRANCH == \"" + sourceBranch + "\"\n"
             + "\n"
             + "release_tag:\n"
             + "  stage: tag\n"
@@ -352,6 +365,44 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "  script:\n"
             + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gradle-publish --directory \"$CI_PROJECT_DIR\" --execute true\n"
             + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gitlab-release --directory \"$CI_PROJECT_DIR\" --ignore-catalog-validation true --execute true\n"
+            + "  rules:\n"
+            + "    - if: $CI_COMMIT_TAG\n";
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, false) : "");
+    }
+
+    private String renderSnapshotSyncJob(String snapshotBranch, boolean maven) {
+        String command = maven
+            ? "    - run_javachanges \"sync-snapshot --release-plan-file /tmp/javachanges-release-plan.json --apply true\"\n"
+            : "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" sync-snapshot --directory \"$CI_PROJECT_DIR\" --release-plan-file /tmp/javachanges-release-plan.json --apply true\n";
+        return "\n"
+            + "sync_snapshot:\n"
+            + "  stage: publish\n"
+            + "  needs: [publish_release]\n"
+            + "  script:\n"
+            + "    - cp .changesets/release-plan.json /tmp/javachanges-release-plan.json\n"
+            + "    - cp CHANGELOG.md /tmp/javachanges-release-changelog.md\n"
+            + "    - git fetch origin \"" + snapshotBranch + "\"\n"
+            + "    - git checkout -B changeset-sync/snapshot FETCH_HEAD\n"
+            + "    - cp /tmp/javachanges-release-changelog.md CHANGELOG.md\n"
+            + command
+            + "    - git add -A\n"
+            + "    - |\n"
+            + "      if ! git diff --cached --quiet; then\n"
+            + "        git config user.name \"gitlab-release-bot\"\n"
+            + "        git config user.email \"${GITLAB_RELEASE_BOT_USERNAME}@users.noreply.${CI_SERVER_HOST}\"\n"
+            + "        remote_url=\"https://${GITLAB_RELEASE_BOT_USERNAME}:${GITLAB_RELEASE_BOT_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git\"\n"
+            + "        git commit -m \"chore(release): sync snapshot after ${CI_COMMIT_TAG}\"\n"
+            + "        expected=\"$(git ls-remote \"${remote_url}\" refs/heads/changeset-sync/snapshot | cut -f1)\"\n"
+            + "        if [ -n \"${expected}\" ]; then\n"
+            + "          git push --force-with-lease=refs/heads/changeset-sync/snapshot:${expected} \"${remote_url}\" HEAD:refs/heads/changeset-sync/snapshot\n"
+            + "        else\n"
+            + "          git push \"${remote_url}\" HEAD:refs/heads/changeset-sync/snapshot\n"
+            + "        fi\n"
+            + "        open_mr=\"$(curl --fail --silent --show-error --header \"PRIVATE-TOKEN: ${GITLAB_RELEASE_BOT_TOKEN}\" \"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests?state=opened&source_branch=changeset-sync%2Fsnapshot&target_branch=" + snapshotBranch + "\")\"\n"
+            + "        if [ -z \"$(printf '%s' \"${open_mr}\" | jq -r '.[0].iid // empty')\" ]; then\n"
+            + "          curl --fail --silent --show-error --request POST --header \"PRIVATE-TOKEN: ${GITLAB_RELEASE_BOT_TOKEN}\" --data-urlencode \"source_branch=changeset-sync/snapshot\" --data-urlencode \"target_branch=" + snapshotBranch + "\" --data-urlencode \"title=chore(release): sync snapshot after ${CI_COMMIT_TAG}\" --data-urlencode \"description=Advance the snapshot branch after ${CI_COMMIT_TAG}.\" \"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests\"\n"
+            + "        fi\n"
+            + "      fi\n"
             + "  rules:\n"
             + "    - if: $CI_COMMIT_TAG\n";
     }

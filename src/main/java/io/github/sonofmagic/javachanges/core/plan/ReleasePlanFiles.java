@@ -5,7 +5,6 @@ import io.github.sonofmagic.javachanges.core.BuildModelSupport;
 import io.github.sonofmagic.javachanges.core.MavenReactor;
 import io.github.sonofmagic.javachanges.core.ReleasePlanVersionMode;
 import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
-import io.github.sonofmagic.javachanges.core.ReleaseVersionUtils;
 import io.github.sonofmagic.javachanges.core.changeset.Changeset;
 import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 
@@ -38,6 +37,15 @@ final class ReleasePlanFiles {
     }
 
     static void applyPlan(Path repoRoot, ReleasePlan plan, boolean writeReleasePlanFiles) throws IOException {
+        applyPlan(repoRoot, plan, writeReleasePlanFiles, false);
+    }
+
+    static void applyReleasePlan(Path repoRoot, ReleasePlan plan, boolean writeReleasePlanFiles) throws IOException {
+        applyPlan(repoRoot, plan, writeReleasePlanFiles, true);
+    }
+
+    private static void applyPlan(Path repoRoot, ReleasePlan plan, boolean writeReleasePlanFiles,
+                                  boolean formalRelease) throws IOException {
         ChangesetConfigSupport.ChangesetConfig config = ChangesetConfigSupport.load(repoRoot);
         if (plan.independentVersioning()) {
             if (!plan.hasPendingChangesets()) {
@@ -51,11 +59,13 @@ final class ReleasePlanFiles {
             IndependentReleaseState.write(repoRoot, plan);
         } else {
             String appliedVersion = plan.hasPendingChangesets()
-                && config.releasePlanVersionMode() == ReleasePlanVersionMode.RELEASE
-                ? ReleaseVersionUtils.releasePublishVersion(plan.getReleaseVersion(), config.releaseVersionSuffix())
+                && (formalRelease || config.releasePlanVersionMode() == ReleasePlanVersionMode.RELEASE)
+                ? plan.getReleasePublishVersion()
                 : plan.getNextSnapshotVersion();
             updateRootRevision(repoRoot, appliedVersion);
-            updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
+            if (!formalRelease) {
+                updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
+            }
         }
         updateChangelog(repoRoot.resolve("CHANGELOG.md"), plan);
         Path releasePlanJson = repoRoot.resolve(ChangesetPaths.DIR).resolve(ChangesetPaths.RELEASE_PLAN_JSON);
