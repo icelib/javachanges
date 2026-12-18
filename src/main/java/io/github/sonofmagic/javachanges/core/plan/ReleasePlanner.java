@@ -38,8 +38,11 @@ public final class ReleasePlanner {
         String latestTag = ReleaseVersionUtils.latestWholeRepoTag(gitTags(), changesetConfig.releaseVersionSuffix());
 
         if (changesets.isEmpty()) {
+            String nextSnapshotVersion = ReleaseVersionUtils.snapshotVersion(
+                currentRevision, latestTag, changesetConfig.releaseVersionSuffix());
             return new ReleasePlan(repoRoot, currentRevision, latestTag, Collections.<Changeset>emptyList(),
-                null, null, currentRevision, changesetConfig.tagStrategy());
+                null, null, nextSnapshotVersion,
+                changesetConfig.releaseVersionSuffix(), changesetConfig.tagStrategy());
         }
 
         ReleaseLevel releaseLevel = ReleaseTextUtils.maxReleaseLevel(changesets);
@@ -48,7 +51,7 @@ public final class ReleasePlanner {
         String nextSnapshotVersion = releaseVersionText + "-SNAPSHOT";
 
         return new ReleasePlan(repoRoot, currentRevision, latestTag, changesets, releaseLevel,
-            releaseVersionText, nextSnapshotVersion, changesetConfig.tagStrategy());
+            releaseVersionText, nextSnapshotVersion, changesetConfig.releaseVersionSuffix(), changesetConfig.tagStrategy());
     }
 
     private ReleasePlan independentPlan(MavenReactor reactor, List<Changeset> changesets, String suffix)

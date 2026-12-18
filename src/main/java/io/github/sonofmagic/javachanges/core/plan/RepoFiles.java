@@ -46,6 +46,10 @@ public final class RepoFiles {
         ReleasePlanFiles.applyPlan(repoRoot, plan, writeReleasePlanFiles);
     }
 
+    public static void applyReleasePlan(Path repoRoot, ReleasePlan plan, boolean writeReleasePlanFiles) throws IOException {
+        ReleasePlanFiles.applyReleasePlan(repoRoot, plan, writeReleasePlanFiles);
+    }
+
     public static Path writePlanBackup(Path repoRoot, ReleasePlan plan) throws IOException {
         return ReleasePlanBackupFiles.writeBackup(repoRoot, plan);
     }

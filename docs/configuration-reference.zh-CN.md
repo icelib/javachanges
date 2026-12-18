@@ -66,6 +66,7 @@ Improve CLI parsing and release planning.
   "baseBranch": "main",
   "releaseBranch": "changeset-release/main",
   "snapshotBranch": "snapshot",
+  "releasePlanSourceBranch": "snapshot",
   "releasePlanVersionMode": "release",
   "snapshotVersionMode": "plain",
   "releaseVersionSuffix": "-RELEASE",
@@ -86,14 +87,17 @@ Improve CLI parsing and release planning.
 | `baseBranch` | release-plan 自动化默认基线分支 | `main` |
 | `releaseBranch` | 默认生成的 release 分支名 | `changeset-release/<baseBranch>` |
 | `snapshotBranch` | 约定用于 snapshot 发布的分支名 | `snapshot` |
+| `releasePlanSourceBranch` | 从哪个分支读取待处理 changeset 并生成正式 release plan | `baseBranch` |
 | `releasePlanVersionMode` | 应用 release plan 时写入根构建文件的版本：`snapshot` 或 `release` | `release` |
 | `snapshotVersionMode` | snapshot 发布策略：`stamped` 或 `plain` | `stamped` |
 | `releaseVersionSuffix` | Maven/Gradle 正式产物的可选版本后缀，例如 `-RELEASE` | 空字符串 |
 | `tagStrategy` | release tag 策略：`whole-repo` 或 `per-module` | `whole-repo` |
+| `versioningMode` | Maven 版本策略：`unified` 或 `independent` | `unified` |
 
 当前行为：
 
 - 当 CLI 参数和 CI 变量都没显式传入时，GitLab release-plan 默认值会从这个文件读取 `baseBranch` 和 `releaseBranch`
+- release-plan 自动化会从 `releasePlanSourceBranch` 读取待处理 changeset；当来源分支不同于 `baseBranch` 时，生成的 release 请求会写入带 `releaseVersionSuffix` 的正式版本，同时保持来源分支的版本文件不变
 - 应用 release plan 时默认写入带 `releaseVersionSuffix` 的正式版本；设置 `releasePlanVersionMode: "snapshot"` 可以保留旧的 next snapshot 行为
 - GitLab tag 命令也会读取这里的 `baseBranch` 和 `releaseBranch`，避免在 release branch 或其他非基线分支误打 tag
 - `preflight` 和 `publish` 会读取这里的 `snapshotBranch`，当前 CI 分支命中时自动进入 snapshot 模式
@@ -102,6 +106,7 @@ Improve CLI parsing and release planning.
 - 当前版本带正式版后缀且存在 pending changeset 时，snapshot 发布会计算下一个语义版本，并使用临时的 `X.Y.Z-SNAPSHOT` 构建版本
 - release tag 发布会把 `releaseVersionSuffix` 追加到产物版本，同时继续使用 `v1.2.3` 这类语义化 release tag
 - `plan`、`github-tag-from-plan` 和 `gitlab-tag-from-plan` 也会读取 `tagStrategy`；如果配置成 `per-module`，会按本次受影响模块分别创建 `artifactId/vX.Y.Z` tag
+- `versioningMode: "independent"` 会启用 Maven 模块独立版本和 tag；需要同时配置 `tagStrategy: "per-module"` 与 `releasePlanVersionMode: "release"`
 - 本仓库里的 GitHub Actions 示例也遵循同一套分支命名约定
 - `snapshotBranch` 不再只是文档约定字段，GitLab snapshot 发布链路会真正消费它
 

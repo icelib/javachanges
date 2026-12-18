@@ -52,6 +52,7 @@ class PublishPlanSupportTest {
         Map<String, String> options = new LinkedHashMap<String, String>();
         options.put("snapshot", "true");
         options.put("module", "fixture-app");
+        options.put("snapshot-version-mode", "stamped");
         options.put("snapshot-build-stamp", "20260422.120000.abc123");
         PublishRequest request = PublishRequest.fromOptions(options, true);
         PublishPlanSupport.PublishTarget target = support.resolvePublishTarget(request);
@@ -92,6 +93,46 @@ class PublishPlanSupportTest {
         assertEquals("1.2.3-SNAPSHOT", target.publishVersion);
         assertEquals(SnapshotVersionMode.PLAIN, target.snapshotVersionMode);
         assertFalse(target.snapshotBuildStampApplied);
+    }
+
+    @Test
+    void plainSnapshotUsesNextChangesetVersionWithoutChangingVersionFile(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createRepository(tempDir, "fixture-app", "1.2.5-SNAPSHOT");
+        writeReleaseQualifiedConfigAndPatch(repoRoot);
+        Path pomPath = repoRoot.resolve("pom.xml");
+        String original = new String(Files.readAllBytes(pomPath), StandardCharsets.UTF_8);
+        PublishPlanSupport support = support(repoRoot);
+        Map<String, String> options = new LinkedHashMap<String, String>();
+        options.put("snapshot", "true");
+        options.put("snapshot-version-mode", "plain");
+        PublishRequest request = PublishRequest.fromOptions(options, true);
+
+        PublishPlanSupport.PublishTarget target = support.resolvePublishTarget(request);
+
+        assertEquals("1.2.6-SNAPSHOT", target.publishVersion);
+        assertEquals(original, new String(Files.readAllBytes(pomPath), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void plainSnapshotUsesSnapshotFormOfReleaseQualifiedVersionWithoutChangesets(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createLiteralRepository(tempDir, "fixture-app", "1.2.5-RELEASE");
+        Path changesetsDir = repoRoot.resolve(".changesets");
+        Files.createDirectories(changesetsDir);
+        Files.write(changesetsDir.resolve("config.jsonc"), (
+            "{\n" +
+                "  \"snapshotVersionMode\": \"plain\",\n" +
+                "  \"releaseVersionSuffix\": \"-RELEASE\"\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+        PublishPlanSupport support = support(repoRoot);
+        Map<String, String> options = new LinkedHashMap<String, String>();
+        options.put("snapshot", "true");
+        options.put("snapshot-version-mode", "plain");
+        PublishRequest request = PublishRequest.fromOptions(options, true);
+
+        PublishPlanSupport.PublishTarget target = support.resolvePublishTarget(request);
+
+        assertEquals("1.2.5-SNAPSHOT", target.publishVersion);
+        assertEquals("1.2.5-RELEASE", BuildModelSupport.readRevision(repoRoot));
     }
 
     @Test
@@ -144,6 +185,7 @@ class PublishPlanSupportTest {
         PublishPlanSupport support = support(repoRoot);
         Map<String, String> options = new LinkedHashMap<String, String>();
         options.put("snapshot", "true");
+        options.put("snapshot-version-mode", "stamped");
         options.put("snapshot-build-stamp", "20260422.120000.abc123");
         PublishRequest request = PublishRequest.fromOptions(options, true);
 

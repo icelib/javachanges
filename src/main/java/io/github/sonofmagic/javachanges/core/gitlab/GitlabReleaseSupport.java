@@ -5,6 +5,7 @@ import io.github.sonofmagic.javachanges.core.ChangesetPaths;
 import io.github.sonofmagic.javachanges.core.ReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 import io.github.sonofmagic.javachanges.core.automation.AbstractReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
 import io.github.sonofmagic.javachanges.core.automation.ReleaseArtifactSupport;
@@ -74,7 +75,15 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
 
         runtime.configureBotIdentity();
         runtime.runGit("checkout", "-B", releaseBranch);
-        RepoFiles.applyPlan(repoRoot, plan, request.writePlanFiles);
+        ChangesetConfigSupport.ChangesetConfig config = RepoFiles.readChangesetConfig(repoRoot);
+        boolean sourceIsReleasePlanBranch = request.sourceBranch != null
+            && request.sourceBranch.equals(config.releasePlanSourceBranch())
+            && !request.sourceBranch.equals(config.baseBranch());
+        if (sourceIsReleasePlanBranch) {
+            RepoFiles.applyReleasePlan(repoRoot, plan, true);
+        } else {
+            RepoFiles.applyPlan(repoRoot, plan, request.writePlanFiles);
+        }
         String description = String.join("\n", plan.toPullRequestBodyLines()) + "\n";
         runtime.runGit(concat("add", BuildModelSupport.releasePlanGitAddPaths(repoRoot, plan)));
         if (runtime.hasNoStagedChanges()) {

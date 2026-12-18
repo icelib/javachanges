@@ -102,6 +102,38 @@ class GitlabReleaseSupportTest {
     }
 
     @Test
+    void snapshotSourcePlanWritesFormalVersionAndManifest(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = createRepository(tempDir);
+        Files.write(repoRoot.resolve(".changesets").resolve("config.jsonc"), (
+            "{\n" +
+                "  \"baseBranch\": \"main\",\n" +
+                "  \"releaseBranch\": \"changeset-release/main\",\n" +
+                "  \"snapshotBranch\": \"snapshot\",\n" +
+                "  \"releasePlanSourceBranch\": \"snapshot\",\n" +
+                "  \"releaseVersionSuffix\": \"-RELEASE\"\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+        RecordingRuntime runtime = new RecordingRuntime(repoRoot);
+        runtime.noStagedChanges = false;
+        FakeGitlabApiClient api = new FakeGitlabApiClient();
+        api.remoteUrl = "https://bot:token@example.com/group/repo.git";
+        Map<String, String> options = new HashMap<String, String>();
+        options.put("project-id", "123");
+        options.put("target-branch", "main");
+        options.put("release-branch", "changeset-release/main");
+        options.put("source-branch", "snapshot");
+        options.put("execute", "true");
+
+        new GitlabReleaseSupport(repoRoot, new PrintStream(new ByteArrayOutputStream(), true), runtime, api)
+            .planMergeRequest(GitlabReleasePlanRequest.fromOptions(options));
+
+        assertTrue(new String(Files.readAllBytes(repoRoot.resolve("pom.xml")), StandardCharsets.UTF_8)
+            .contains("<revision>1.2.0-RELEASE</revision>"));
+        assertTrue(Files.exists(repoRoot.resolve(".changesets").resolve("release-plan.json")));
+        assertTrue(new String(Files.readAllBytes(repoRoot.resolve(".changesets").resolve("release-plan.json")),
+            StandardCharsets.UTF_8).contains("1.2.0-RELEASE"));
+    }
+
+    @Test
     void planMergeRequestUpdatesExistingMrAndPushesWithoutLeaseWhenRemoteBranchDoesNotExist(@TempDir Path tempDir)
         throws Exception {
         Path repoRoot = createRepository(tempDir);

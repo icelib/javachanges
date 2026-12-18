@@ -36,7 +36,7 @@ public final class PublishPlanSupport {
     public PublishTarget resolvePublishTarget(PublishRequest request) throws IOException, InterruptedException {
         String resolvedModule = request.module;
         if (request.snapshot) {
-            String snapshotRevision = resolveSnapshotRevision();
+            String snapshotRevision = resolveSnapshotRevision(request.snapshotVersionMode);
             if (request.snapshotVersionMode == SnapshotVersionMode.PLAIN) {
                 return publishTarget(snapshotRevision, resolvedModule,
                     SnapshotVersionMode.PLAIN, false);
@@ -60,16 +60,16 @@ public final class PublishPlanSupport {
         return publishTarget(releasePublishVersion, resolvedModule, null, false);
     }
 
-    private String resolveSnapshotRevision() throws IOException, InterruptedException {
+    private String resolveSnapshotRevision(SnapshotVersionMode snapshotVersionMode) throws IOException, InterruptedException {
         String currentRevision = versionSupport.readRevision();
-        if (currentRevision.endsWith("-SNAPSHOT")) {
+        if (snapshotVersionMode != SnapshotVersionMode.PLAIN && currentRevision.endsWith("-SNAPSHOT")) {
             return currentRevision;
         }
         ReleasePlan plan = new ReleasePlanner(repoRoot).plan();
-        if (!plan.hasPendingChangesets()) {
-            versionSupport.assertSnapshot();
+        if (snapshotVersionMode == SnapshotVersionMode.PLAIN || plan.hasPendingChangesets()) {
+            return plan.getNextSnapshotVersion();
         }
-        return plan.getNextSnapshotVersion();
+        return currentRevision.endsWith("-SNAPSHOT") ? currentRevision : plan.getNextSnapshotVersion();
     }
 
     private PublishTarget publishTarget(String publishVersion, String resolvedModule,

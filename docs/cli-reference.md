@@ -4,6 +4,8 @@ description: Complete command reference for javachanges, including release plann
 
 # javachanges CLI Reference
 
+`sync-snapshot` removes changesets already included in a formal release and clears its plan files from the snapshot branch. It leaves the snapshot version file unchanged. In `plain` mode, snapshot publishing calculates the artifact version from the pending changesets and latest release tag.
+
 
 ## 1. Overview
 

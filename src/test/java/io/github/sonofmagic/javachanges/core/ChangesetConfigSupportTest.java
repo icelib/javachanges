@@ -28,6 +28,7 @@ class ChangesetConfigSupportTest {
         assertEquals("main", config.baseBranch());
         assertEquals("changeset-release/main", config.releaseBranch());
         assertEquals("snapshot", config.snapshotBranch());
+        assertEquals("main", config.releasePlanSourceBranch());
         assertEquals(ReleasePlanVersionMode.RELEASE, config.releasePlanVersionMode());
         assertEquals(SnapshotVersionMode.STAMPED, config.snapshotVersionMode());
         assertEquals(ReleaseTagStrategy.WHOLE_REPO, config.tagStrategy());
@@ -44,6 +45,7 @@ class ChangesetConfigSupportTest {
                 "  \"baseBranch\": \"develop\",\n" +
                 "  \"releaseBranch\": \"changeset-release/develop\",\n" +
                 "  \"snapshotBranch\": \"snapshot-dev\",\n" +
+                "  \"releasePlanSourceBranch\": \"snapshot-dev\",\n" +
                 "  \"releasePlanVersionMode\": \"release\",\n" +
                 "  \"snapshotVersionMode\": \"plain\",\n" +
                 "  \"releaseVersionSuffix\": \"-RELEASE\",\n" +
@@ -55,6 +57,7 @@ class ChangesetConfigSupportTest {
         assertEquals("develop", config.baseBranch());
         assertEquals("changeset-release/develop", config.releaseBranch());
         assertEquals("snapshot-dev", config.snapshotBranch());
+        assertEquals("snapshot-dev", config.releasePlanSourceBranch());
         assertEquals(ReleasePlanVersionMode.RELEASE, config.releasePlanVersionMode());
         assertEquals(SnapshotVersionMode.PLAIN, config.snapshotVersionMode());
         assertEquals(ReleaseTagStrategy.PER_MODULE, config.tagStrategy());
@@ -62,6 +65,7 @@ class ChangesetConfigSupportTest {
         assertTrue(config.hasBaseBranch());
         assertTrue(config.hasReleaseBranch());
         assertTrue(config.hasSnapshotBranch());
+        assertTrue(config.hasReleasePlanSourceBranch());
         assertTrue(config.hasReleasePlanVersionMode());
         assertTrue(config.hasSnapshotVersionMode());
         assertTrue(config.hasTagStrategy());
@@ -153,6 +157,7 @@ class ChangesetConfigSupportTest {
         assertFalse(config.hasBaseBranch());
         assertFalse(config.hasReleaseBranch());
         assertFalse(config.hasSnapshotBranch());
+        assertFalse(config.hasReleasePlanSourceBranch());
         assertFalse(config.hasReleasePlanVersionMode());
         assertFalse(config.hasSnapshotVersionMode());
         assertFalse(config.hasTagStrategy());

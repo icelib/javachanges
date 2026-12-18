@@ -8,6 +8,15 @@
   // Dedicated branch used for publishing snapshots.
   "snapshotBranch": "snapshot",
 
+  // Publish the exact calculated X.Y.Z-SNAPSHOT version on this branch.
+  "snapshotVersionMode": "plain",
+
+  // Branch that supplies changesets for the formal release plan.
+  "releasePlanSourceBranch": "snapshot",
+
+  // Suffix written to formal release versions.
+  "releaseVersionSuffix": "-RELEASE",
+
   // Release tag strategy: whole-repo or per-module.
   "tagStrategy": "whole-repo"
 }

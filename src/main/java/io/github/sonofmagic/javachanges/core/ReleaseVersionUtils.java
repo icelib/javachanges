@@ -43,6 +43,15 @@ public final class ReleaseVersionUtils {
         return semanticVersion + normalizedSuffix(releaseVersionSuffix);
     }
 
+    public static String snapshotVersion(String currentRevision, String latestWholeRepoTag,
+                                         String releaseVersionSuffix) {
+        Semver currentVersion = Semver.parse(semanticVersion(currentRevision, releaseVersionSuffix));
+        Semver latestTagVersion = latestWholeRepoTag == null
+            ? currentVersion
+            : Semver.parse(semanticVersionFromWholeRepoTag(latestWholeRepoTag, releaseVersionSuffix));
+        return Semver.max(currentVersion, latestTagVersion).toString() + "-SNAPSHOT";
+    }
+
     public static String latestWholeRepoTag(List<String> tags, String releaseVersionSuffix) {
         String latestTag = null;
         Semver latestVersion = null;

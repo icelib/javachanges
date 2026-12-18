@@ -4,6 +4,8 @@ import io.github.sonofmagic.javachanges.core.BuildModelSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.ReleaseVersionUtils;
+import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 import io.github.sonofmagic.javachanges.core.automation.AbstractReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
 import io.github.sonofmagic.javachanges.core.automation.ReleaseNotesGenerator;
@@ -67,7 +69,15 @@ public final class GithubReleaseSupport extends AbstractReleaseAutomationSupport
 
         runtime.configureBotIdentity();
         runtime.runGit("switch", "-C", releaseBranch);
-        RepoFiles.applyPlan(repoRoot, plan, request.writePlanFiles);
+        ChangesetConfigSupport.ChangesetConfig config = RepoFiles.readChangesetConfig(repoRoot);
+        boolean sourceIsReleasePlanBranch = request.sourceBranch != null
+            && request.sourceBranch.equals(config.releasePlanSourceBranch())
+            && !request.sourceBranch.equals(config.baseBranch());
+        if (sourceIsReleasePlanBranch) {
+            RepoFiles.applyReleasePlan(repoRoot, plan, true);
+        } else {
+            RepoFiles.applyPlan(repoRoot, plan, request.writePlanFiles);
+        }
         Path pullRequestBodyFile = request.writePlanFiles
             ? releasePlanMarkdownFile()
             : writeTransientReleasePlanBody(plan);
@@ -162,6 +172,9 @@ public final class GithubReleaseSupport extends AbstractReleaseAutomationSupport
             ? descriptorFromFreshPlan(report)
             : descriptorFromManifest(report);
         String releaseVersion = release.releaseVersion;
+        String releasePublishVersion = ReleaseVersionUtils.releasePublishVersion(
+            releaseVersion, io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport.load(repoRoot).releaseVersionSuffix());
+        report.effectiveVersion = releasePublishVersion;
         String tagName = release.primaryTagName();
         Path githubOutputFile = artifactSupport.resolveOptionalPath(request.githubOutputFile);
 
@@ -199,6 +212,7 @@ public final class GithubReleaseSupport extends AbstractReleaseAutomationSupport
         if (githubOutputFile != null) {
             Map<String, String> outputs = new LinkedHashMap<String, String>();
             outputs.put("release_version", releaseVersion);
+            outputs.put("release_publish_version", releasePublishVersion);
             outputs.put("release_tag", tagName);
             outputs.put("should_publish", Boolean.toString(shouldPublish));
             appendGithubOutputs(githubOutputFile, outputs);

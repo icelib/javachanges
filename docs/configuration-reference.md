@@ -70,6 +70,7 @@ Rules:
   "baseBranch": "main",
   "releaseBranch": "changeset-release/main",
   "snapshotBranch": "snapshot",
+  "releasePlanSourceBranch": "snapshot",
   "releasePlanVersionMode": "release",
   "snapshotVersionMode": "plain",
   "releaseVersionSuffix": "-RELEASE",
@@ -90,14 +91,17 @@ Supported fields:
 | `baseBranch` | Default base branch for release-plan automation | `main` |
 | `releaseBranch` | Default generated release branch name | `changeset-release/<baseBranch>` |
 | `snapshotBranch` | Conventional branch used for snapshot publishing | `snapshot` |
+| `releasePlanSourceBranch` | Branch whose pending changesets generate the formal release plan | `baseBranch` |
 | `releasePlanVersionMode` | Root build version written when applying a release plan: `snapshot` or `release` | `release` |
 | `snapshotVersionMode` | Snapshot publish strategy: `stamped` or `plain` | `stamped` |
 | `releaseVersionSuffix` | Optional suffix for Maven/Gradle release artifact versions, for example `-RELEASE` | empty |
 | `tagStrategy` | Release tag strategy: `whole-repo` or `per-module` | `whole-repo` |
+| `versioningMode` | Maven versioning strategy: `unified` or `independent` | `unified` |
 
 Current behavior:
 
 - GitLab release-plan defaults read `baseBranch` and `releaseBranch` from this file when CLI flags and CI variables are absent
+- release-plan automation reads pending changesets from `releasePlanSourceBranch`; when that branch differs from `baseBranch`, the generated release request writes the formal version with `releaseVersionSuffix` while leaving the source branch's version file unchanged
 - applying a release plan writes the release version with `releaseVersionSuffix` by default; set `releasePlanVersionMode: "snapshot"` to keep the old next-snapshot behavior
 - GitLab tag creation reads `baseBranch` and `releaseBranch` from this file to avoid tagging from the release branch and other non-base branches
 - `preflight` and `publish` read `snapshotBranch` from this file and default to snapshot mode when the current CI branch matches it
@@ -106,6 +110,7 @@ Current behavior:
 - when a release-qualified current version has pending changesets, snapshot publishing derives the next semantic version and uses a temporary `X.Y.Z-SNAPSHOT` build version
 - release tag publishing appends `releaseVersionSuffix` to the artifact version while keeping semantic release tags such as `v1.2.3`
 - `plan`, `github-tag-from-plan`, and `gitlab-tag-from-plan` read `tagStrategy`; `per-module` creates one `artifactId/vX.Y.Z` tag per affected module
+- `versioningMode: "independent"` enables per-module Maven versions and tags; it requires `tagStrategy: "per-module"` and `releasePlanVersionMode: "release"`
 - GitHub Actions examples in this repository follow the same branch naming model
 - `snapshotBranch` is no longer documentation-only; GitLab snapshot publish flows consume it directly
 

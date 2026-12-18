@@ -6,6 +6,7 @@ import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseTagStrategy;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.ReleaseVersionUtils;
 import io.github.sonofmagic.javachanges.core.changeset.Changeset;
 
 import java.nio.file.Path;
@@ -28,20 +29,22 @@ public final class ReleasePlan {
     private final ReleaseLevel releaseLevel;
     private final String releaseVersion;
     private final String nextSnapshotVersion;
+    private final String releaseVersionSuffix;
     private final ReleaseTagStrategy tagStrategy;
     private final Map<String, String> moduleVersions;
     private final List<ReleaseTarget> independentTargets;
 
     ReleasePlan(Path repoRoot, String currentRevision, String latestWholeRepoTag,
                 List<Changeset> changesets, ReleaseLevel releaseLevel,
-                String releaseVersion, String nextSnapshotVersion, ReleaseTagStrategy tagStrategy) {
+                String releaseVersion, String nextSnapshotVersion, String releaseVersionSuffix,
+                ReleaseTagStrategy tagStrategy) {
         this(repoRoot, currentRevision, latestWholeRepoTag, changesets, releaseLevel, releaseVersion,
-            nextSnapshotVersion, tagStrategy, null, Collections.<ReleaseTarget>emptyList());
+            nextSnapshotVersion, releaseVersionSuffix, tagStrategy, null, Collections.<ReleaseTarget>emptyList());
     }
 
     private ReleasePlan(Path repoRoot, String currentRevision, String latestWholeRepoTag,
                         List<Changeset> changesets, ReleaseLevel releaseLevel, String releaseVersion,
-                        String nextSnapshotVersion, ReleaseTagStrategy tagStrategy,
+                        String nextSnapshotVersion, String releaseVersionSuffix, ReleaseTagStrategy tagStrategy,
                         Map<String, String> moduleVersions, List<ReleaseTarget> independentTargets) {
         this.repoRoot = repoRoot;
         this.currentRevision = currentRevision;
@@ -50,6 +53,7 @@ public final class ReleasePlan {
         this.releaseLevel = releaseLevel;
         this.releaseVersion = releaseVersion;
         this.nextSnapshotVersion = nextSnapshotVersion;
+        this.releaseVersionSuffix = releaseVersionSuffix == null ? "" : releaseVersionSuffix;
         this.tagStrategy = tagStrategy;
         this.moduleVersions = moduleVersions == null ? null : Collections.unmodifiableMap(
             new LinkedHashMap<String, String>(moduleVersions));
@@ -62,7 +66,7 @@ public final class ReleasePlan {
         ReleaseLevel level = changesets.isEmpty() ? null : ReleaseTextUtils.maxReleaseLevel(changesets);
         return new ReleasePlan(repoRoot, versions.values().iterator().next(), null, changesets, level,
             singleTarget == null ? null : ReleaseModuleUtils.releaseVersionFromTag(singleTarget.tag),
-            singleTarget == null ? null : singleTarget.nextSnapshotVersion, ReleaseTagStrategy.PER_MODULE,
+            singleTarget == null ? null : singleTarget.nextSnapshotVersion, "", ReleaseTagStrategy.PER_MODULE,
             versions, targets);
     }
 
@@ -114,6 +118,11 @@ public final class ReleasePlan {
         return nextSnapshotVersion;
     }
 
+    public String getReleasePublishVersion() {
+        return releaseVersion == null || independentVersioning() ? null
+            : ReleaseVersionUtils.releasePublishVersion(releaseVersion, releaseVersionSuffix);
+    }
+
     public ReleaseTagStrategy getTagStrategy() {
         return tagStrategy;
     }
@@ -140,6 +149,7 @@ public final class ReleasePlan {
         payload.put("releaseLevel", releaseLevel == null ? null : releaseLevel.id);
         payload.put("releaseVersion", releaseVersion);
         payload.put("nextSnapshotVersion", nextSnapshotVersion);
+        payload.put("releasePublishVersion", getReleasePublishVersion());
         payload.put("tagStrategy", tagStrategy.id);
         payload.put("tags", Collections.unmodifiableList(new ArrayList<String>(getPlannedTags())));
         payload.put("releaseTargets", releaseTargetsPayload());
@@ -292,6 +302,7 @@ public final class ReleasePlan {
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("releaseVersion", releaseVersion);
         payload.put("nextSnapshotVersion", nextSnapshotVersion);
+        payload.put("releasePublishVersion", getReleasePublishVersion());
         payload.put("releaseLevel", releaseLevel == null ? null : releaseLevel.id);
         payload.put("tagStrategy", tagStrategy.id);
         payload.put("tags", Collections.unmodifiableList(new ArrayList<String>(getPlannedTags())));

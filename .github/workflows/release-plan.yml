@@ -3,7 +3,7 @@ name: Release Plan
 on:
   push:
     branches:
-      - main
+      - snapshot
   workflow_dispatch:
 
 permissions:
@@ -19,6 +19,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
+          ref: snapshot
           fetch-depth: 0
 
       - name: Set up Java 8
@@ -37,4 +38,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           ./mvnw -B -DskipTests exec:java
-          -Dexec.args="github-release-plan --directory $GITHUB_WORKSPACE --write-plan-files false --execute true"
+          -Dexec.args="github-release-plan --directory $GITHUB_WORKSPACE --source-branch snapshot --write-plan-files true --execute true"

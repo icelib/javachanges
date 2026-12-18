@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: publish-release-${{ github.event_name == 'workflow_dispatch' && inputs.release_commit_sha || github.event.workflow_run.head_sha }}
@@ -45,6 +46,14 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_commit_sha || github.event.workflow_run.head_sha }}
           path: release-source
+          fetch-depth: 0
+
+      - name: Checkout snapshot source
+        if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+        uses: actions/checkout@v5
+        with:
+          ref: snapshot
+          path: snapshot-source
           fetch-depth: 0
 
       - name: Set up Java 8, Maven Central auth, and GPG
@@ -82,7 +91,7 @@ jobs:
       - name: Verify release build before tagging
         if: steps.release.outputs.should_publish == 'true'
         env:
-          RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
+          RELEASE_VERSION: ${{ steps.release.outputs.release_publish_version }}
         working-directory: release-source
         run: |
           ./mvnw -B \
@@ -115,7 +124,7 @@ jobs:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-          RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
+          RELEASE_VERSION: ${{ steps.release.outputs.release_publish_version }}
         working-directory: release-source
         run: |
           ./mvnw -B \
@@ -134,3 +143,36 @@ jobs:
         run: >
           ./mvnw -B -DskipTests exec:java
           -Dexec.args="github-release-from-plan --directory $RELEASE_DIRECTORY --fresh true --release-notes-file target/release-notes.md --execute true"
+
+      - name: Prepare snapshot synchronization pull request
+        if: steps.release.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
+          RELEASE_PLAN_FILE: ${{ github.workspace }}/release-source/.changesets/release-plan.json
+        working-directory: release-tooling
+        run: |
+          test -f "${RELEASE_PLAN_FILE}"
+          cp "${GITHUB_WORKSPACE}/release-source/CHANGELOG.md" "${GITHUB_WORKSPACE}/snapshot-source/CHANGELOG.md"
+          ./mvnw -B -DskipTests exec:java \
+            -Dexec.args="sync-snapshot --directory ${GITHUB_WORKSPACE}/snapshot-source --release-plan-file ${RELEASE_PLAN_FILE} --apply true"
+          cd "${GITHUB_WORKSPACE}/snapshot-source"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C changeset-sync/snapshot
+          git add -A
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "chore(release): sync snapshot after ${RELEASE_TAG}"
+          expected="$(git ls-remote origin refs/heads/changeset-sync/snapshot | cut -f1)"
+          if [ -n "$expected" ]; then
+            git push --force-with-lease="refs/heads/changeset-sync/snapshot:${expected}" origin HEAD:refs/heads/changeset-sync/snapshot
+          else
+            git push origin HEAD:refs/heads/changeset-sync/snapshot
+          fi
+          if [ -z "$(gh pr list --base snapshot --head changeset-sync/snapshot --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --base snapshot --head changeset-sync/snapshot \
+              --title "chore(release): sync snapshot after ${RELEASE_TAG}" \
+              --body "Advance the snapshot branch after ${RELEASE_TAG}."
+          fi

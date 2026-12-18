@@ -263,6 +263,7 @@ High-value commands:
 - `status`
 - `validate`
 - `plan`
+- `sync-snapshot`
 - `manifest-field`
 - `version`
 - `write-settings`

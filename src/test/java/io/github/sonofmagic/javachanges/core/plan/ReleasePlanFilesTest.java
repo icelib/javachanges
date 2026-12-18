@@ -100,6 +100,36 @@ class ReleasePlanFilesTest {
         assertEquals("1.0.1-SNAPSHOT", BuildModelSupport.readRevision(repoRoot));
     }
 
+    @Test
+    void applyReleasePlanWritesFormalVersionWithoutChangingSnapshotSource(@TempDir Path tempDir) throws Exception {
+        Path repoRoot = tempDir.resolve("repo");
+        Path changesetsDir = repoRoot.resolve(".changesets");
+        Files.createDirectories(changesetsDir);
+        Files.write(repoRoot.resolve("pom.xml"), singleModulePom("1.0.0-SNAPSHOT").getBytes(StandardCharsets.UTF_8));
+        Files.write(repoRoot.resolve("CHANGELOG.md"), "# Changelog\n\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(repoRoot.resolve("README.md"), "Current `1.0.0-SNAPSHOT` version.\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(changesetsDir.resolve("config.jsonc"), (
+            "{\n" +
+                "  \"releasePlanVersionMode\": \"snapshot\",\n" +
+                "  \"releaseVersionSuffix\": \"-RELEASE\"\n" +
+                "}\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(changesetsDir.resolve("fix-formal-version.md"), (
+            "---\n" +
+                "\"javachanges\": patch\n" +
+                "---\n\n" +
+                "Write the formal version only in the release plan.\n"
+        ).getBytes(StandardCharsets.UTF_8));
+
+        ReleasePlan plan = new ReleasePlanner(repoRoot).plan();
+        ReleasePlanFiles.applyReleasePlan(repoRoot, plan, true);
+
+        assertEquals("1.0.1-RELEASE", BuildModelSupport.readRevision(repoRoot));
+        assertEquals("Current `1.0.0-SNAPSHOT` version.\n",
+            new String(Files.readAllBytes(repoRoot.resolve("README.md")), StandardCharsets.UTF_8));
+        assertTrue(new String(Files.readAllBytes(changesetsDir.resolve("release-plan.json")), StandardCharsets.UTF_8)
+            .contains("1.0.1-RELEASE"));
+    }
+
     private static void assertReadmeSnapshot(Path path) throws Exception {
         String content = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
         assertTrue(content.contains("1.0.1-SNAPSHOT"));
