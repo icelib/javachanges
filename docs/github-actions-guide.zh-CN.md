@@ -438,6 +438,24 @@ java -jar .javachanges/javachanges-__JAVACHANGES_LATEST_RELEASE_VERSION__.jar \
   --execute true
 ```
 
+### 5.7 手动维护 snapshot 分支
+
+正式发布 workflow 和生成的 GitHub Actions 模板不会复制 `CHANGELOG.md`、删除已消费的 changeset，也不会创建后续 snapshot PR。如果你单独维护 snapshot 分支，应在下一次 release plan 之前手动清理已消费的 changeset，避免重复计算版本。这属于手动仓库维护步骤。
+
+此示例要求 release-plan workflow 使用 `--write-plan-files true` 将 manifest 写入 release commit。生成器在 release plan 来源分支与正式发布目标分支不同时会这样配置。导出该 manifest，切换到 snapshot 分支后运行保留的 CLI 命令：
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+检查并通过常规流程推送清理提交。该命令不会改写 snapshot 版本文件。需要同步时，请单独复制所需的 `CHANGELOG.md` 更新。工具升级后已有 workflow 文件也不会自动改写。可以先用 `--output .github/workflows/generated-release.yml` 生成到新路径，审阅后再采用。
+
 ## 6. GitHub Actions 里的 Maven / Gradle Cache 行为
 
 推荐配置如下：

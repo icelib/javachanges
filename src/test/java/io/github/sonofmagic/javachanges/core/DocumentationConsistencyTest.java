@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DocumentationConsistencyTest {
@@ -75,6 +76,23 @@ class DocumentationConsistencyTest {
         assertMarkdownMentionsReleaseCommitSha(repoRoot.resolve("docs/github-actions-release.zh-CN.md"));
         assertMarkdownMentionsReleaseCommitSha(repoRoot.resolve("docs/troubleshooting-guide.md"));
         assertMarkdownMentionsReleaseCommitSha(repoRoot.resolve("docs/troubleshooting-guide.zh-CN.md"));
+    }
+
+    @Test
+    void repositoryReleaseWorkflowDoesNotSynchronizeSnapshot() throws Exception {
+        Path repoRoot = Paths.get("").toAbsolutePath().normalize();
+        String workflow = read(repoRoot.resolve(".github/workflows/publish-release.yml"));
+        JsonNode root = YAML_MAPPER.readTree(workflow);
+
+        assertEquals("write", root.get("permissions").get("contents").asText());
+        assertFalse(root.get("permissions").has("pull-requests"));
+        assertFalse(workflow.contains("sync-snapshot"));
+        assertFalse(workflow.contains("snapshot-source"));
+        assertFalse(workflow.contains("changeset-sync"));
+        assertTrue(workflow.contains("Create and push release tag"));
+        assertTrue(workflow.contains("Publish to Maven Central"));
+        assertTrue(workflow.contains("Create GitHub release"));
+        assertTrue(workflow.contains("release_commit_sha"));
     }
 
     @Test

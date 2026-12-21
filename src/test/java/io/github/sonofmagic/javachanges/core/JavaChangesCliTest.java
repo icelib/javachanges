@@ -1816,7 +1816,8 @@ class JavaChangesCliTest {
         assertTrue(root.has("release_plan_mr"));
         assertTrue(root.has("release_tag"));
         assertTrue(root.has("publish_release"));
-        assertTrue(root.has("sync_snapshot"));
+        assertFalse(root.has("sync_snapshot"));
+        assertFalse(yaml.contains("sync-snapshot"));
         assertTrue(yaml.contains("JAVACHANGES_VERSION: \"1.4.1\""));
         assertTrue(yaml.contains("git rev-parse --git-path info/exclude"));
         assertTrue(yaml.contains("grep -Fqx '/.m2/repository/' \"${git_exclude_file}\""));
@@ -1915,7 +1916,7 @@ class JavaChangesCliTest {
     }
 
     @Test
-    void initGithubActionsAddsSnapshotSyncWhenReleasePlanUsesSnapshotBranch(@TempDir Path tempDir) throws Exception {
+    void initGithubActionsKeepsAlternateReleasePlanSourceWithoutSnapshotSync(@TempDir Path tempDir) throws Exception {
         Path repoRoot = createRepository(tempDir, false);
         Files.createDirectories(repoRoot.resolve(".changesets"));
         Files.write(repoRoot.resolve(".changesets").resolve("config.json"), (
@@ -1940,9 +1941,10 @@ class JavaChangesCliTest {
         JsonNode root = assertYamlObject(yaml);
         assertTrue(root.get("jobs").has("publish"));
         assertTrue(yaml.contains("github-release-plan --directory $GITHUB_WORKSPACE --source-branch snapshot --write-plan-files true --execute true"));
-        assertTrue(yaml.contains("--release-plan-file $GITHUB_WORKSPACE/.changesets/release-plan.json"));
-        assertTrue(yaml.contains("gh pr create --base snapshot --head changeset-sync/snapshot"));
-        assertTrue(yaml.contains("ref: snapshot\n          path: snapshot-source"));
+        assertTrue(yaml.contains("github.event.pull_request.head.ref == 'changeset-release/main'"));
+        assertFalse(yaml.contains("sync-snapshot"));
+        assertFalse(yaml.contains("changeset-sync"));
+        assertFalse(yaml.contains("snapshot-source"));
     }
 
     @Test
@@ -2011,8 +2013,8 @@ class JavaChangesCliTest {
         assertTrue(root.has("release_plan_mr"));
         assertTrue(root.has("release_tag"));
         assertTrue(root.has("publish_release"));
-        assertTrue(root.has("sync_snapshot"));
-        assertTrue(yaml.contains("sync-snapshot --directory \"$CI_PROJECT_DIR\" --release-plan-file /tmp/javachanges-release-plan.json --apply true"));
+        assertFalse(root.has("sync_snapshot"));
+        assertFalse(yaml.contains("sync-snapshot"));
         assertTrue(yaml.contains("image: eclipse-temurin:17"));
         assertTrue(yaml.contains("GRADLE_USER_HOME: \"$CI_PROJECT_DIR/.gradle\""));
         assertTrue(yaml.contains("curl -fsSL"));
@@ -2027,6 +2029,68 @@ class JavaChangesCliTest {
         assertTrue(yaml.contains("$CI_COMMIT_BRANCH == \"snapshot-dev\""));
         assertFalse(yaml.contains("io.github.sonofmagic:javachanges:${JAVACHANGES_VERSION}:run"));
         assertFalse(yaml.contains("publish --directory $CI_PROJECT_DIR --execute true"));
+    }
+
+    @Test
+    void generatedCiTemplatesNeverSynchronizeSnapshotAfterRelease(@TempDir Path tempDir) throws Exception {
+        for (String platform : Arrays.asList("github", "gitlab")) {
+            for (String buildTool : Arrays.asList("maven", "gradle")) {
+                for (String sourceBranch : Arrays.asList("main", "snapshot-dev")) {
+                    Path caseDir = tempDir.resolve(platform + "-" + buildTool + "-" + sourceBranch);
+                    Files.createDirectories(caseDir);
+                    Path repoRoot = "gradle".equals(buildTool)
+                        ? createGradleRepository(caseDir, false)
+                        : createRepository(caseDir, false);
+                    Files.createDirectories(repoRoot.resolve(".changesets"));
+                    Files.write(repoRoot.resolve(".changesets/config.json"), (
+                        "{\n" +
+                            "  \"baseBranch\": \"main\",\n" +
+                            "  \"releaseBranch\": \"changeset-release/main\",\n" +
+                            "  \"snapshotBranch\": \"snapshot-dev\",\n" +
+                            "  \"releasePlanSourceBranch\": \"" + sourceBranch + "\"\n" +
+                            "}\n").getBytes(StandardCharsets.UTF_8));
+
+                    boolean github = "github".equals(platform);
+                    String output = github ? ".github/workflows/generated-release.yml" : ".gitlab-ci.generated.yml";
+                    ExecutionResult result = execute(
+                        github ? "init-github-actions" : "init-gitlab-ci",
+                        "--directory", repoRoot.toString(),
+                        "--output", output,
+                        "--build-tool", buildTool,
+                        "--javachanges-version", "1.18.0"
+                    );
+
+                    assertEquals(0, result.exitCode, platform + "/" + buildTool + "/" + sourceBranch + ": " + result.stderr);
+                    String yaml = read(repoRoot.resolve(output));
+                    JsonNode root = assertYamlObject(yaml);
+                    assertTrue(yaml.contains("release-plan"), platform + "/" + buildTool);
+                    assertTrue(yaml.contains("publish"), platform + "/" + buildTool);
+                    assertFalse(yaml.contains("sync-snapshot"), platform + "/" + buildTool);
+                    assertFalse(yaml.contains("sync_snapshot"), platform + "/" + buildTool);
+                    assertFalse(yaml.contains("changeset-sync"), platform + "/" + buildTool);
+                    assertFalse(yaml.contains("snapshot-source"), platform + "/" + buildTool);
+                    assertFalse(yaml.contains("release-changelog"), platform + "/" + buildTool);
+                    if (github) {
+                        assertTrue(root.get("jobs").has("release-plan"));
+                        assertTrue(root.get("jobs").has("publish"));
+                        assertTrue(yaml.contains("github-release-plan"));
+                        assertTrue(yaml.contains("github-tag-from-plan"));
+                        assertTrue(yaml.contains("github-release-from-plan"));
+                        assertTrue(yaml.contains("      - " + sourceBranch));
+                    } else {
+                        assertTrue(root.has("release_plan_mr"));
+                        assertTrue(root.has("release_tag"));
+                        assertTrue(root.has("publish_release"));
+                        assertTrue(yaml.contains("gitlab-release-plan"));
+                        assertTrue(yaml.contains("gitlab-tag-from-plan"));
+                        assertTrue(yaml.contains("gitlab-release"));
+                        if ("snapshot-dev".equals(sourceBranch)) {
+                            assertTrue(root.get("release_plan_mr").get("script").toString().contains("snapshot-dev"));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

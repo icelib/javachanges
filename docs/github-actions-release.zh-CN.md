@@ -159,6 +159,22 @@ workflow 成功后，建议通过下面这些 snapshot 地址验证：
 
 这样可以避免 Maven Central 在后续校验签名时出现类似 `Invalid signature for file ... Could not find a public key by the key fingerprint` 的失败。
 
+### 5.2 手动维护 snapshot 分支
+
+正式发布 workflow 在打 tag、发布到 Maven Central、创建 GitHub Release 后结束。它不会复制 `CHANGELOG.md`、清理 `snapshot` 分支或创建同步 PR。如果 snapshot 分支还包含本次发布已消费的 changeset，请在下一次 release plan 前手动清理。此仓库的 release-plan job 会将 manifest 写入合并后的 release commit。可以导出该文件，再在 `snapshot` 分支执行：
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+按常规流程检查并推送清理提交。snapshot 版本文件更新和 `CHANGELOG.md` 同步仍需手动处理。
+
 ## 6. 仓库必须配置的 Secrets
 
 你需要在 GitHub 仓库的 `Settings > Secrets and variables > Actions` 中配置：

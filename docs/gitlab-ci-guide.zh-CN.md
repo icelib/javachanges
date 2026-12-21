@@ -32,7 +32,7 @@ javachanges gitlab-release --skip-unrelated-tags true --execute true
 
 独立定版仓库根据 `.changesets/config.jsonc` 或 `.changesets/config.json` 的 `versioningMode` 自动跳过整仓 tag，例如 `v1.0.0-20261218-release`。有效发布使用 `artifactId/vX.Y.Z`。模块 tag 的版本和模块必须通过校验，凭据错误仍会导致作业失败。跳过操作会让 GitLab job 成功结束，并在日志中给出原因。
 
-`init-gitlab-ci` 为支持该选项的工具版本生成上述保护，并给正式发布和后续 snapshot 同步生成相同的 tag 过滤规则。显式选择旧工具版本时，生成器只应用过滤规则，保持旧版命令兼容。已有 CI 文件不会自动改写，可以使用 `--output .gitlab-ci.generated.yml` 生成后审阅合并。
+`init-gitlab-ci` 为支持该选项的工具版本生成上述保护，并为正式发布生成对应的 tag 过滤规则。显式选择旧工具版本时，生成器只应用过滤规则，保持旧版命令兼容。已有 CI 文件不会自动改写，可以使用 `--output .gitlab-ci.generated.yml` 生成后审阅合并。
 
 ## 2. `javachanges` 在 GitLab CI/CD 中能做什么
 
@@ -441,6 +441,24 @@ release_plan_mr:
 | 传入 `--fallback-from-release-commit true` 且 HEAD 是 `chore(release): release vX.Y.Z` | 从该 release commit 创建全仓库 tag |
 | 远端 tag 已经存在 | 跳过打 tag |
 | 没有传 `--execute true` | 只做 dry-run |
+
+### 8.3 手动维护 snapshot 分支
+
+正式发布 job 和生成的 GitLab CI 模板不会复制 `CHANGELOG.md`、删除已消费的 changeset，也不会创建后续 snapshot MR。如果你单独维护 snapshot 分支，应在下一次 release plan 之前手动清理已消费的 changeset，避免重复计算版本。
+
+此示例要求 release-plan job 使用 `--write-plan-files true` 将 manifest 写入 release commit。生成器在 release plan 来源分支与正式发布目标分支不同时会这样配置。导出该 manifest，切换到 snapshot 分支后运行：
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+检查并通过常规流程推送清理提交。`sync-snapshot` 不会改写 snapshot 版本文件。需要同步时，请单独复制所需的 `CHANGELOG.md` 更新。工具升级后已有 CI 文件不会自动改写。可以用 `--output .gitlab-ci.generated.yml` 生成到新文件，审阅后再采用。
 
 ## 9. 在 GitLab CI/CD 中做通用 Maven 发布
 
