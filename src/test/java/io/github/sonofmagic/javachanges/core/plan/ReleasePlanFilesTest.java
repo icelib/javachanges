@@ -101,13 +101,13 @@ class ReleasePlanFilesTest {
     }
 
     @Test
-    void applyReleasePlanWritesFormalVersionWithoutChangingSnapshotSource(@TempDir Path tempDir) throws Exception {
+    void applyReleasePlanWritesFormalVersionAndUpdatesSnapshotExamples(@TempDir Path tempDir) throws Exception {
         Path repoRoot = tempDir.resolve("repo");
         Path changesetsDir = repoRoot.resolve(".changesets");
         Files.createDirectories(changesetsDir);
         Files.write(repoRoot.resolve("pom.xml"), singleModulePom("1.0.0-SNAPSHOT").getBytes(StandardCharsets.UTF_8));
         Files.write(repoRoot.resolve("CHANGELOG.md"), "# Changelog\n\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(repoRoot.resolve("README.md"), "Current `1.0.0-SNAPSHOT` version.\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(repoRoot.resolve("README.md"), "On the current `1.0.0-SNAPSHOT` branch.\n".getBytes(StandardCharsets.UTF_8));
         Files.write(changesetsDir.resolve("config.jsonc"), (
             "{\n" +
                 "  \"releasePlanVersionMode\": \"snapshot\",\n" +
@@ -124,7 +124,7 @@ class ReleasePlanFilesTest {
         ReleasePlanFiles.applyReleasePlan(repoRoot, plan, true);
 
         assertEquals("1.0.1-RELEASE", BuildModelSupport.readRevision(repoRoot));
-        assertEquals("Current `1.0.0-SNAPSHOT` version.\n",
+        assertEquals("On the current `1.0.1-SNAPSHOT` branch.\n",
             new String(Files.readAllBytes(repoRoot.resolve("README.md")), StandardCharsets.UTF_8));
         assertTrue(new String(Files.readAllBytes(changesetsDir.resolve("release-plan.json")), StandardCharsets.UTF_8)
             .contains("1.0.1-RELEASE"));

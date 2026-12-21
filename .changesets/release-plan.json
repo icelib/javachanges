@@ -1,0 +1,20 @@
+{
+  "releaseVersion" : "1.17.0",
+  "nextSnapshotVersion" : "1.17.0-SNAPSHOT",
+  "releasePublishVersion" : "1.17.0-RELEASE",
+  "releaseLevel" : "minor",
+  "tagStrategy" : "whole-repo",
+  "tags" : [ "v1.17.0" ],
+  "releaseTargets" : [ {
+    "module" : null,
+    "tag" : "v1.17.0"
+  } ],
+  "generatedAt" : "2026-12-21T09:24:41.890224+08:00",
+  "changesets" : [ {
+    "file" : "automate-release-versions.md",
+    "release" : "minor",
+    "type" : "other",
+    "summary" : "从配置的 snapshot 分支生成正式发布 MR，自动写入正式版本后缀，并在发布后清理已消费的 changeset。",
+    "modules" : [ "javachanges" ]
+  } ]
+}
