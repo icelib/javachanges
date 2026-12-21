@@ -63,9 +63,7 @@ final class ReleasePlanFiles {
                 ? plan.getReleasePublishVersion()
                 : plan.getNextSnapshotVersion();
             updateRootRevision(repoRoot, appliedVersion);
-            if (!formalRelease) {
-                updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
-            }
+            updateJavachangesSnapshotDocumentation(repoRoot, plan.getNextSnapshotVersion());
         }
         updateChangelog(repoRoot.resolve("CHANGELOG.md"), plan);
         Path releasePlanJson = repoRoot.resolve(ChangesetPaths.DIR).resolve(ChangesetPaths.RELEASE_PLAN_JSON);
