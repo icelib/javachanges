@@ -462,6 +462,24 @@ java -jar .javachanges/javachanges-__JAVACHANGES_LATEST_RELEASE_VERSION__.jar \
   --execute true
 ```
 
+### 5.7 Manual snapshot-branch maintenance
+
+Release workflows and generated GitHub Actions templates do not copy `CHANGELOG.md`, remove consumed changesets, or create a follow-up snapshot PR after publishing. If you keep a separate snapshot branch, clear the consumed changesets before the next release plan to avoid counting them again. This is a manual repository-maintenance step.
+
+This example assumes the release-plan workflow wrote the manifest into the release commit with `--write-plan-files true`. The generator does this when the release-plan source branch differs from the release base branch. Export that manifest, switch to the snapshot branch, and run the retained CLI command:
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+Review and push the cleanup commit through your normal workflow. The command keeps the snapshot version file unchanged. Copy any desired `CHANGELOG.md` updates separately. Existing workflow files are not rewritten when a newer generator is released. Generate to a separate path, review it, and then adopt it, for example with `--output .github/workflows/generated-release.yml`.
+
 ## 6. Maven And Gradle Cache Behavior In GitHub Actions
 
 The recommended configuration is:

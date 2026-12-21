@@ -36,7 +36,7 @@ javachanges gitlab-release --skip-unrelated-tags true --execute true
 
 The guard reads `versioningMode` from `.changesets/config.jsonc` or `.changesets/config.json`. Independent-versioning repositories skip whole-repository tags such as `v1.0.0-20261218-release` and publish with `artifactId/vX.Y.Z`. Module candidates still require valid module and version checks, and credential errors still fail. A skipped command produces a successful GitLab job with an explanation in its log.
 
-`init-gitlab-ci` enables this option for compatible tool versions and generates matching tag filters for release publication and subsequent snapshot synchronization. An explicitly selected older tool version receives only the filters to preserve command compatibility. Existing CI files stay unchanged. Generate a separate file with `--output .gitlab-ci.generated.yml` and review the changes before adopting them.
+`init-gitlab-ci` enables this option for compatible tool versions and generates matching tag filters for release publication. An explicitly selected older tool version receives only the filters to preserve command compatibility. Existing CI files stay unchanged. Generate a separate file with `--output .gitlab-ci.generated.yml` and review the changes before adopting them.
 
 ## 2. What `javachanges` Can Do In GitLab CI/CD
 
@@ -455,6 +455,24 @@ Important behavior:
 | `--fallback-from-release-commit true` and HEAD is `chore(release): release vX.Y.Z` | Creates the whole-repo tag from that release commit |
 | Tag already exists remotely | Skips tagging |
 | `--execute true` missing | Dry-run only |
+
+### 8.3 Manual snapshot-branch maintenance
+
+Release jobs and generated GitLab CI templates do not copy `CHANGELOG.md`, remove consumed changesets, or open a follow-up snapshot MR. If you maintain a separate snapshot branch, clear consumed changesets manually before the next release plan so they are not counted again.
+
+This example assumes the release-plan job wrote the manifest into the release commit with `--write-plan-files true`. The generator does this when the release-plan source branch differs from the release base branch. Export that manifest, switch to the snapshot branch, and run:
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+Review and push the cleanup commit through your normal workflow. `sync-snapshot` leaves the snapshot version file unchanged. Copy any desired `CHANGELOG.md` updates separately. Existing CI files are not rewritten when a newer generator is released. Generate to another path with `--output .gitlab-ci.generated.yml`, review the result, and then adopt it.
 
 ## 9. Generic Maven Publish In GitLab CI/CD
 

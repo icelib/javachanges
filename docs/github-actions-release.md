@@ -151,6 +151,22 @@ If a previous run created the release tag but failed before Maven Central publis
 
 If the remote tag exists but points at a different commit, the workflow fails before publishing. In that case, inspect the tag and rerun the workflow for the tagged commit, or move the tag only after confirming the previous tag target was wrong.
 
+### 5.2 Manual snapshot-branch maintenance
+
+The successful release workflow stops after tagging, Maven Central publishing, and GitHub Release creation. It does not copy `CHANGELOG.md`, clean the `snapshot` branch, or open a synchronization PR. Before the next release plan, manually remove changesets already consumed by this release if the snapshot branch contains them. The example assumes the release-plan job writes the manifest into the release commit, as this repository does. Export it and apply it on `snapshot`:
+
+```bash
+git show <release-commit>:.changesets/release-plan.json > /tmp/javachanges-release-plan.json
+git switch snapshot
+javachanges sync-snapshot --directory "$PWD" \
+  --release-plan-file /tmp/javachanges-release-plan.json --apply true
+git diff -- .changesets
+git add .changesets
+git commit -m "chore(release): clear consumed changesets"
+```
+
+Review and push the cleanup through the usual workflow. Snapshot version-file updates and `CHANGELOG.md` synchronization remain manual.
+
 ## 6. Required repository secrets
 
 Configure these in `Settings > Secrets and variables > Actions`:

@@ -199,7 +199,7 @@ class ReleaseTagSupportTest {
     }
 
     @Test
-    void generatedMavenAndGradlePipelinesFilterReleaseAndSyncJobsTogether() throws Exception {
+    void generatedMavenAndGradlePipelinesFilterReleaseTags() throws Exception {
         for (boolean independent : new boolean[]{true, false}) {
             configure(independent);
             for (String tool : Arrays.asList("maven", "gradle")) {
@@ -209,7 +209,7 @@ class ReleaseTagSupportTest {
                 assertEquals(0, result.code, result.output);
                 String yaml = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
                 JsonNode document = new ObjectMapper(new YAMLFactory()).readTree(yaml);
-                assertEquals(document.get("publish_release").get("rules"), document.get("sync_snapshot").get("rules"));
+                assertFalse(document.has("sync_snapshot"));
                 String condition = document.get("publish_release").get("rules").get(0).get("if").asText();
                 Pattern pattern = Pattern.compile(condition.substring(condition.indexOf("/") + 1, condition.length() - 1));
                 assertTrue(pattern.matcher("api/v1.2.3").matches());
