@@ -599,6 +599,10 @@ GitLab CI 默认行为：
 | `--allow-dirty` | 允许工作区不干净 |
 | `--execute true` | 真正执行最终发布命令，而不是只打印 |
 
+从 `1.18.0-RELEASE` 开始，`publish`、`gradle-publish` 和 `gitlab-release` 支持 `--skip-unrelated-tags true`，默认关闭。启用后，独立定版仓库会成功跳过整仓 tag，例如 `v1.0.0-20261218-release`，并继续严格校验 `artifactId/vX.Y.Z` 候选 tag。统一定版仓库保留现有整仓和模块 tag 行为。模块不存在、版本不一致和认证错误仍然失败。`preflight` 与 `assert-release-tag` 始终保持严格校验。
+
+跳过时，JSON 输出包含 `ok: true`、`skipped: true`、`action: "skip"` 和 `reason: "unrelated-release-tag"`，不会执行 deploy 或创建 GitLab Release。该选项保持 snapshot 发布行为不变。
+
 ### 8.4 `gradle-publish`
 
 渲染 Gradle 发布命令：

@@ -11,11 +11,12 @@ public final class GitlabReleaseRequest {
     public final String gitlabHost;
     public final String releaseNotesFile;
     public final boolean execute;
+    public final boolean skipUnrelatedTags;
     public final boolean ignoreCatalogValidation;
     public final OutputFormat format;
 
     private GitlabReleaseRequest(String tag, String projectId, String gitlabHost, String releaseNotesFile,
-                                 boolean execute, boolean ignoreCatalogValidation, OutputFormat format) {
+                                 boolean execute, boolean ignoreCatalogValidation, OutputFormat format, boolean skipUnrelatedTags) {
         this.tag = tag;
         this.projectId = projectId;
         this.gitlabHost = gitlabHost;
@@ -23,6 +24,7 @@ public final class GitlabReleaseRequest {
         this.execute = execute;
         this.ignoreCatalogValidation = ignoreCatalogValidation;
         this.format = format;
+        this.skipUnrelatedTags = skipUnrelatedTags;
     }
 
     public static GitlabReleaseRequest fromOptions(Map<String, String> options) {
@@ -36,7 +38,8 @@ public final class GitlabReleaseRequest {
             ReleaseTextUtils.trimToNull(options.get("release-notes-file")),
             ReleaseTextUtils.isTrue(options.get("execute")),
             ReleaseTextUtils.isTrue(options.get("ignore-catalog-validation")),
-            OutputFormat.parse(options.get("format"), OutputFormat.TEXT)
+            OutputFormat.parse(options.get("format"), OutputFormat.TEXT),
+            ReleaseTextUtils.isTrue(options.get("skip-unrelated-tags"))
         );
     }
 }

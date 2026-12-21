@@ -25,6 +25,19 @@ This guide explains how to use `javachanges` in GitLab CI/CD for:
 | `gitlab-release` | Generate release notes and create or update the GitLab Release for the current CI tag |
 | `init-gitlab-ci` | Generate the minimal GitLab CI file that wires release-plan, tag, publish, and GitLab Release jobs |
 
+## Skip unrelated tags automatically
+
+For tag publication jobs using `javachanges` `1.18.0-RELEASE` or newer, enable the guard on both publishing and GitLab Release creation.
+
+```bash
+javachanges publish --skip-unrelated-tags true --execute true
+javachanges gitlab-release --skip-unrelated-tags true --execute true
+```
+
+The guard reads `versioningMode` from `.changesets/config.jsonc` or `.changesets/config.json`. Independent-versioning repositories skip whole-repository tags such as `v1.0.0-20261218-release` and publish with `artifactId/vX.Y.Z`. Module candidates still require valid module and version checks, and credential errors still fail. A skipped command produces a successful GitLab job with an explanation in its log.
+
+`init-gitlab-ci` enables this option for compatible tool versions and generates matching tag filters for release publication and subsequent snapshot synchronization. An explicitly selected older tool version receives only the filters to preserve command compatibility. Existing CI files stay unchanged. Generate a separate file with `--output .gitlab-ci.generated.yml` and review the changes before adopting them.
+
 ## 2. What `javachanges` Can Do In GitLab CI/CD
 
 Recommended command mapping:

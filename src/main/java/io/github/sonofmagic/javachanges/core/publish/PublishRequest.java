@@ -14,13 +14,15 @@ public final class PublishRequest {
     public final String tag;
     public final boolean allowDirty;
     public final boolean execute;
+    public final boolean skipUnrelatedTags;
     public final String module;
     public final SnapshotVersionMode snapshotVersionMode;
     public final String snapshotBuildStamp;
     public final OutputFormat format;
 
     private PublishRequest(boolean snapshot, String tag, boolean allowDirty, boolean execute, String module,
-                           SnapshotVersionMode snapshotVersionMode, String snapshotBuildStamp, OutputFormat format) {
+                           SnapshotVersionMode snapshotVersionMode, String snapshotBuildStamp, OutputFormat format,
+                           boolean skipUnrelatedTags) {
         this.snapshot = snapshot;
         this.tag = tag;
         this.allowDirty = allowDirty;
@@ -29,6 +31,7 @@ public final class PublishRequest {
         this.snapshotVersionMode = snapshotVersionMode;
         this.snapshotBuildStamp = snapshotBuildStamp;
         this.format = format;
+        this.skipUnrelatedTags = skipUnrelatedTags;
     }
 
     public static PublishRequest fromOptions(Map<String, String> options, boolean supportExecute) {
@@ -60,7 +63,8 @@ public final class PublishRequest {
             resolveSnapshotVersionMode(options, directoryOption),
             ReleaseTextUtils.firstNonBlank(ReleaseTextUtils.trimToNull(options.get("snapshot-build-stamp")),
                 System.getenv("JAVACHANGES_SNAPSHOT_BUILD_STAMP")),
-            OutputFormat.parse(options.get("format"), OutputFormat.TEXT)
+            OutputFormat.parse(options.get("format"), OutputFormat.TEXT),
+            supportExecute && ReleaseTextUtils.isTrue(options.get("skip-unrelated-tags"))
         );
     }
 

@@ -6,6 +6,7 @@ import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseProcessUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.ReleaseTagSupport;
 import io.github.sonofmagic.javachanges.core.VersionSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
 import io.github.sonofmagic.javachanges.gradle.GradleModelSupport;
@@ -36,6 +37,10 @@ public final class GradlePublishSupport {
     }
 
     public void publish(PublishRequest request, String task) throws IOException, InterruptedException {
+        if (ReleaseTagSupport.skipUnrelatedTag(repoRoot, request.tag, request.skipUnrelatedTags,
+            "gradle-publish", request.execute, request.format, out)) {
+            return;
+        }
         String resolvedTask = normalizeTask(task);
         PublishPlanSupport.PublishTarget publishTarget = planSupport.resolvePublishTarget(request);
         AutomationJsonSupport.AutomationReport report = planSupport.buildReport("gradle-publish", request, publishTarget);

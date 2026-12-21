@@ -101,6 +101,8 @@ mvn javachanges:init-gitlab-ci
 mvn javachanges:gitlab-release-plan -Djavachanges.projectId=12345 -Djavachanges.writePlanFiles=false
 mvn javachanges:gitlab-tag-from-plan -Djavachanges.fresh=true -Djavachanges.fallbackFromReleaseCommit=true
 mvn javachanges:gitlab-release -Djavachanges.tag=v1.2.3
+mvn javachanges:publish -Djavachanges.skipUnrelatedTags=true
+mvn javachanges:gitlab-release -Djavachanges.skipUnrelatedTags=true
 mvn javachanges:release-version-from-tag -Djavachanges.tag=core/v1.2.3
 mvn javachanges:release-module-from-tag -Djavachanges.tag=core/v1.2.3
 mvn javachanges:assert-module -Djavachanges.module=core
@@ -374,3 +376,7 @@ The helper renders Maven deploy commands and can write Maven `settings.xml` from
 | Generated release manifest | [Release Plan Manifest](./release-plan-manifest.md) |
 | Maven Central publishing | [Publish To Maven Central](./publish-to-maven-central.md) |
 | CI release PR/MR automation | [GitHub Actions Usage Guide](./github-actions-guide.md) and [GitLab CI/CD Usage Guide](./gitlab-ci-guide.md) |
+
+## CI release tag filtering
+
+Starting with `1.18.0-RELEASE`, the `publish`, `gradle-publish`, and `gitlab-release` goals support `-Djavachanges.skipUnrelatedTags=true`, defaulting to false. This option skips unrelated tags according to repository configuration while retaining version and credential checks for release candidates. Enable it on both publication and Release page creation. See the [GitLab CI/CD guide](./gitlab-ci-guide.md).

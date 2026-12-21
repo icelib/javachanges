@@ -5,6 +5,8 @@ import io.github.sonofmagic.javachanges.core.ChangesetPaths;
 import io.github.sonofmagic.javachanges.core.ReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.ReleaseTagSupport;
+import io.github.sonofmagic.javachanges.core.VersionSupport;
 import io.github.sonofmagic.javachanges.core.config.ChangesetConfigSupport;
 import io.github.sonofmagic.javachanges.core.automation.AbstractReleaseAutomationSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
@@ -292,6 +294,10 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
     }
 
     public void syncRelease(GitlabReleaseRequest request) throws IOException, InterruptedException {
+        if (ReleaseTagSupport.skipUnrelatedTag(repoRoot, request.tag, request.skipUnrelatedTags,
+            "gitlab-release", request.execute, request.format, out)) {
+            return;
+        }
         boolean textOutput = isTextOutput(request.format);
         AutomationJsonSupport.AutomationReport report =
             newAutomationReport("gitlab-release", "sync-release", request.execute);
@@ -300,6 +306,9 @@ public final class GitlabReleaseSupport extends AbstractReleaseAutomationSupport
         String tagName = ReleaseTextUtils.trimToNull(request.tag);
         if (tagName == null) {
             throw new IllegalArgumentException(ReleaseMessages.missingGitlabTag());
+        }
+        if (request.skipUnrelatedTags) {
+            new VersionSupport(repoRoot).assertReleaseTag(request.tag);
         }
         if (ReleaseTextUtils.trimToNull(request.projectId) == null) {
             throw new IllegalArgumentException(ReleaseMessages.missingGitlabProjectId());

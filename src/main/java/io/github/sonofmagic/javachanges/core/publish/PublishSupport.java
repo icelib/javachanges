@@ -6,6 +6,7 @@ import io.github.sonofmagic.javachanges.core.ReleaseMessages;
 import io.github.sonofmagic.javachanges.core.ReleaseModuleUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseProcessUtils;
 import io.github.sonofmagic.javachanges.core.ReleaseTextUtils;
+import io.github.sonofmagic.javachanges.core.ReleaseTagSupport;
 import io.github.sonofmagic.javachanges.core.SnapshotVersionMode;
 import io.github.sonofmagic.javachanges.core.VersionSupport;
 import io.github.sonofmagic.javachanges.core.automation.AutomationJsonSupport;
@@ -49,6 +50,10 @@ public final class PublishSupport {
     }
 
     public void publish(PublishRequest request) throws IOException, InterruptedException {
+        if (ReleaseTagSupport.skipUnrelatedTag(repoRoot, request.tag, request.skipUnrelatedTags,
+            "publish", request.execute, request.format, out)) {
+            return;
+        }
         if (ChangesetConfigSupport.load(repoRoot).independentVersioning()) {
             new IndependentMavenPublisher(repoRoot, runtime, versionSupport, out).run(request, false);
             return;

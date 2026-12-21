@@ -601,6 +601,10 @@ Important flags:
 | `--allow-dirty` | Allow a dirty working tree |
 | `--execute true` | Run the final publish command instead of only printing it |
 
+Starting with `1.18.0-RELEASE`, `publish`, `gradle-publish`, and `gitlab-release` accept `--skip-unrelated-tags true`. The option defaults to false. When enabled, independent-versioning repositories successfully skip whole-repository tags such as `v1.0.0-20261218-release` and retain strict validation for module release candidates. Unified-versioning repositories retain their existing whole-repository and module tag behavior. Unknown modules, version mismatches, and authentication errors still fail. `preflight` and `assert-release-tag` remain strict.
+
+A skipped command returns JSON with `ok: true`, `skipped: true`, `action: "skip"`, and `reason: "unrelated-release-tag"`. It performs no deploy or GitLab Release creation. Snapshot publishing is unchanged.
+
 ### 8.4 `gradle-publish`
 
 Render the Gradle publish command:

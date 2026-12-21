@@ -21,6 +21,9 @@ public final class JavaChangesGradlePublishMojo extends AbstractJavaChangesMojo 
     @Parameter(property = "javachanges.allowDirty", defaultValue = "false")
     private boolean allowDirty;
 
+    @Parameter(property = "javachanges.skipUnrelatedTags", defaultValue = "false")
+    private boolean skipUnrelatedTags;
+
     @Parameter(property = "javachanges.execute", defaultValue = "false")
     private boolean execute;
 
@@ -46,6 +49,7 @@ public final class JavaChangesGradlePublishMojo extends AbstractJavaChangesMojo 
         JavaChangesMavenPluginSupport.addOption(args, "--tag", tag);
         JavaChangesMavenPluginSupport.addFlag(args, "--allow-dirty", allowDirty);
         JavaChangesMavenPluginSupport.addFlag(args, "--execute", execute);
+        JavaChangesMavenPluginSupport.addFlag(args, "--skip-unrelated-tags", skipUnrelatedTags);
         JavaChangesMavenPluginSupport.addOption(args, "--module", module);
         JavaChangesMavenPluginSupport.addOption(args, "--task", task);
         JavaChangesMavenPluginSupport.addOption(args, "--snapshot-build-stamp", snapshotBuildStamp);

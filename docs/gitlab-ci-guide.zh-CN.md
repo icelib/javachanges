@@ -21,6 +21,19 @@
 | `gitlab-release` | 为当前 CI tag 生成 release notes，并创建或更新 GitLab Release |
 | `init-gitlab-ci` | 生成最小可用的 GitLab CI 文件，串起 release-plan、tag、publish 和 GitLab Release job |
 
+## 自动跳过无关 tag
+
+使用 `javachanges` `1.18.0-RELEASE` 或更新版本时，在 tag 发布作业中同时为发包和 Release 页面命令启用保护。
+
+```bash
+javachanges publish --skip-unrelated-tags true --execute true
+javachanges gitlab-release --skip-unrelated-tags true --execute true
+```
+
+独立定版仓库根据 `.changesets/config.jsonc` 或 `.changesets/config.json` 的 `versioningMode` 自动跳过整仓 tag，例如 `v1.0.0-20261218-release`。有效发布使用 `artifactId/vX.Y.Z`。模块 tag 的版本和模块必须通过校验，凭据错误仍会导致作业失败。跳过操作会让 GitLab job 成功结束，并在日志中给出原因。
+
+`init-gitlab-ci` 为支持该选项的工具版本生成上述保护，并给正式发布和后续 snapshot 同步生成相同的 tag 过滤规则。显式选择旧工具版本时，生成器只应用过滤规则，保持旧版命令兼容。已有 CI 文件不会自动改写，可以使用 `--output .gitlab-ci.generated.yml` 生成后审阅合并。
+
 ## 2. `javachanges` 在 GitLab CI/CD 中能做什么
 
 推荐的命令分工如下：
