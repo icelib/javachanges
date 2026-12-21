@@ -343,6 +343,19 @@ class JavaChangesMavenPluginSupportTest {
         org.junit.jupiter.api.Assertions.assertTrue(descriptor.contains("${javachanges.snapshotVersionMode}</snapshotVersionMode>"));
     }
 
+    @Test
+    void publishGoalsExposeSkipUnrelatedTagsAsAnOptIn() throws Exception {
+        String descriptor = read(Files.newInputStream(Paths.get("target/classes/META-INF/maven/plugin.xml")));
+        for (String goal : Arrays.asList("publish", "gradle-publish", "gitlab-release")) {
+            String marker = "<goal>" + goal + "</goal>";
+            int start = descriptor.indexOf(marker);
+            int end = descriptor.indexOf("</mojo>", start);
+            String mojo = descriptor.substring(start, end);
+            org.junit.jupiter.api.Assertions.assertTrue(mojo.contains("${javachanges.skipUnrelatedTags}</skipUnrelatedTags>"), goal);
+            org.junit.jupiter.api.Assertions.assertTrue(mojo.contains("<skipUnrelatedTags implementation=\"boolean\" default-value=\"false\">"), goal);
+        }
+    }
+
     private static void run(Path workingDirectory, String... command) throws Exception {
         Process process = new ProcessBuilder(command)
             .directory(workingDirectory.toFile())

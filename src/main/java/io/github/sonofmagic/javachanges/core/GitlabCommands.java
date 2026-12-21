@@ -113,6 +113,10 @@ final class GitlabReleaseCommand extends AbstractCliCommand {
         description = "Release notes output path. Relative paths resolve from the repository root.")
     private String releaseNotesFile;
 
+    @Option(names = "--skip-unrelated-tags", arity = "0..1", fallbackValue = "true", defaultValue = "false",
+        description = "Skip tags outside the repository release scope without creating a GitLab Release.")
+    private boolean skipUnrelatedTags;
+
     @Option(names = "--execute", arity = "0..1", fallbackValue = "true", defaultValue = "false",
         description = "Call the GitLab Releases API instead of a dry run.")
     private boolean execute;
@@ -132,6 +136,7 @@ final class GitlabReleaseCommand extends AbstractCliCommand {
             option("gitlab-host", gitlabHost),
             option("release-notes-file", releaseNotesFile),
             flag("execute", execute),
+            flag("skip-unrelated-tags", skipUnrelatedTags),
             flag("ignore-catalog-validation", ignoreCatalogValidation),
             option("format", format)
         );
@@ -201,6 +206,8 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
     }
 
     private String renderMavenTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
+        String skipUnrelatedTags = JavaChangesVersion.supportsSkipUnrelatedTags(version)
+            ? " --skip-unrelated-tags true" : "";
         String baseBranch = config.baseBranch();
         String snapshotBranch = config.snapshotBranch();
         String sourceBranch = config.releasePlanSourceBranch();
@@ -278,14 +285,16 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "publish_release:\n"
             + "  stage: publish\n"
             + "  script:\n"
-            + "    - run_javachanges \"publish\"\n"
-            + "    - run_javachanges \"gitlab-release --ignore-catalog-validation true\"\n"
+            + "    - run_javachanges \"publish" + skipUnrelatedTags + "\"\n"
+            + "    - run_javachanges \"gitlab-release" + skipUnrelatedTags + " --ignore-catalog-validation true\"\n"
             + "  rules:\n"
-            + "    - if: $CI_COMMIT_TAG\n";
-        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, true) : "");
+            + renderReleaseTagRule(config);
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, true, config) : "");
     }
 
     private String renderGradleTemplate(ChangesetConfigSupport.ChangesetConfig config, String version) {
+        String skipUnrelatedTags = JavaChangesVersion.supportsSkipUnrelatedTags(version)
+            ? " --skip-unrelated-tags true" : "";
         String baseBranch = config.baseBranch();
         String snapshotBranch = config.snapshotBranch();
         String sourceBranch = config.releasePlanSourceBranch();
@@ -363,14 +372,21 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "publish_release:\n"
             + "  stage: publish\n"
             + "  script:\n"
-            + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gradle-publish --directory \"$CI_PROJECT_DIR\" --execute true\n"
-            + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gitlab-release --directory \"$CI_PROJECT_DIR\" --ignore-catalog-validation true --execute true\n"
+            + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gradle-publish" + skipUnrelatedTags + " --directory \"$CI_PROJECT_DIR\" --execute true\n"
+            + "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" gitlab-release" + skipUnrelatedTags + " --directory \"$CI_PROJECT_DIR\" --ignore-catalog-validation true --execute true\n"
             + "  rules:\n"
-            + "    - if: $CI_COMMIT_TAG\n";
-        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, false) : "");
+            + renderReleaseTagRule(config);
+        return template + (releasePlanFromAlternateBranch ? renderSnapshotSyncJob(snapshotBranch, false, config) : "");
     }
 
-    private String renderSnapshotSyncJob(String snapshotBranch, boolean maven) {
+    private String renderReleaseTagRule(ChangesetConfigSupport.ChangesetConfig config) {
+        String pattern = config.independentVersioning()
+            ? "^[^\\/]+\\/v[0-9]+\\.[0-9]+\\.[0-9]+$"
+            : "^(v[^\\/]+|[^\\/]+\\/v[^\\/]+)$";
+        return "    - if: '$CI_COMMIT_TAG =~ /" + pattern + "/'\n";
+    }
+
+    private String renderSnapshotSyncJob(String snapshotBranch, boolean maven, ChangesetConfigSupport.ChangesetConfig config) {
         String command = maven
             ? "    - run_javachanges \"sync-snapshot --release-plan-file /tmp/javachanges-release-plan.json --apply true\"\n"
             : "    - java -jar \".javachanges/javachanges-${JAVACHANGES_VERSION}.jar\" sync-snapshot --directory \"$CI_PROJECT_DIR\" --release-plan-file /tmp/javachanges-release-plan.json --apply true\n";
@@ -404,6 +420,6 @@ final class InitGitlabCiCommand extends AbstractCliCommand {
             + "        fi\n"
             + "      fi\n"
             + "  rules:\n"
-            + "    - if: $CI_COMMIT_TAG\n";
+            + renderReleaseTagRule(config);
     }
 }

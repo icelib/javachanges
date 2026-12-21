@@ -540,6 +540,8 @@ GitLab-specific additions:
 
 `preflight`, `publish`, `gitlab-release-plan`, `gitlab-tag-from-plan`, and `gitlab-release` now expose a shared machine-readable top-level contract.
 
+When `--skip-unrelated-tags` is enabled, `publish`, `gradle-publish`, and `gitlab-release` return exit code `0` for an unrelated tag with `ok: true`, `skipped: true`, `action: "skip"`, `reason: "unrelated-release-tag"`, and the original `tag`. Validation errors for release candidates continue to return a nonzero exit code and `skipped: false`.
+
 Current common fields:
 
 | Field | Meaning |

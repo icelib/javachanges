@@ -101,6 +101,8 @@ mvn javachanges:init-gitlab-ci
 mvn javachanges:gitlab-release-plan -Djavachanges.projectId=12345 -Djavachanges.writePlanFiles=false
 mvn javachanges:gitlab-tag-from-plan -Djavachanges.fresh=true -Djavachanges.fallbackFromReleaseCommit=true
 mvn javachanges:gitlab-release -Djavachanges.tag=v1.2.3
+mvn javachanges:publish -Djavachanges.skipUnrelatedTags=true
+mvn javachanges:gitlab-release -Djavachanges.skipUnrelatedTags=true
 mvn javachanges:release-version-from-tag -Djavachanges.tag=core/v1.2.3
 mvn javachanges:release-module-from-tag -Djavachanges.tag=core/v1.2.3
 mvn javachanges:assert-module -Djavachanges.module=core
@@ -374,3 +376,7 @@ mvn javachanges:publish -Djavachanges.tag=v1.2.3 -Djavachanges.execute=true
 | 生成的 release manifest | [Release Plan Manifest](./release-plan-manifest.md) |
 | Maven Central 发布 | [发布到 Maven Central](./publish-to-maven-central.md) |
 | CI release PR/MR 自动化 | [GitHub Actions 使用指南](./github-actions-guide.md) 和 [GitLab CI/CD 使用指南](./gitlab-ci-guide.md) |
+
+## CI 发布 tag 过滤
+
+从 `1.18.0-RELEASE` 开始，`publish`、`gradle-publish` 和 `gitlab-release` goal 支持 `-Djavachanges.skipUnrelatedTags=true`，默认关闭。该选项根据仓库配置跳过无关 tag，保持有效发布的版本校验和凭据检查。发包和创建 Release 页面两个步骤都应启用。具体行为见 [GitLab CI/CD 指南](./gitlab-ci-guide.md)。

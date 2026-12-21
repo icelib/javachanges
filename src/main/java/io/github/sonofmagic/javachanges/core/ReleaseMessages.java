@@ -1402,6 +1402,10 @@ public final class ReleaseMessages {
         return message("publish.dirtyWorktree");
     }
 
+    public static String skippedUnrelatedReleaseTag(String tag) {
+        return message("publish.skippedUnrelatedReleaseTag", tag);
+    }
+
     public static String versionCheckHeading() {
         return message("publish.versionCheckHeading");
     }

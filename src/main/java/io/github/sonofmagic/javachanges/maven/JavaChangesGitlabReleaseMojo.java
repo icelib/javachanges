@@ -24,6 +24,9 @@ public final class JavaChangesGitlabReleaseMojo extends AbstractJavaChangesMojo 
     @Parameter(property = "javachanges.releaseNotesFile")
     private String releaseNotesFile;
 
+    @Parameter(property = "javachanges.skipUnrelatedTags", defaultValue = "false")
+    private boolean skipUnrelatedTags;
+
     @Parameter(property = "javachanges.execute", defaultValue = "false")
     private boolean execute;
 
@@ -41,6 +44,7 @@ public final class JavaChangesGitlabReleaseMojo extends AbstractJavaChangesMojo 
         JavaChangesMavenPluginSupport.addOption(args, "--gitlab-host", gitlabHost);
         JavaChangesMavenPluginSupport.addOption(args, "--release-notes-file", releaseNotesFile);
         JavaChangesMavenPluginSupport.addFlag(args, "--execute", execute);
+        JavaChangesMavenPluginSupport.addFlag(args, "--skip-unrelated-tags", skipUnrelatedTags);
         JavaChangesMavenPluginSupport.addFlag(args, "--ignore-catalog-validation", ignoreCatalogValidation);
         JavaChangesMavenPluginSupport.addOption(args, "--format", format);
         executeStructuredGoal("gitlab-release", "gitlab-release", args.toArray(new String[0]));

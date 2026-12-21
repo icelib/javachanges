@@ -536,6 +536,8 @@ GitLab 额外增强：
 
 `preflight`、`publish`、`gitlab-release-plan`、`gitlab-tag-from-plan`、`gitlab-release` 现在共享一组稳定的顶层字段。
 
+`publish`、`gradle-publish` 和 `gitlab-release` 在启用 `--skip-unrelated-tags` 并遇到无关 tag 时，返回退出码 `0`，并输出 `ok: true`、`skipped: true`、`action: "skip"`、`reason: "unrelated-release-tag"` 和原始 `tag`。候选发布 tag 的校验失败继续返回非零退出码及 `skipped: false`。
+
 当前公共字段：
 
 | 字段 | 含义 |

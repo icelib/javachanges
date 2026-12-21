@@ -115,6 +115,10 @@ final class PublishCommand extends AbstractCliCommand {
         description = "Publish the current snapshot instead of a release tag.")
     private boolean snapshot;
 
+    @Option(names = "--skip-unrelated-tags", arity = "0..1", fallbackValue = "true", defaultValue = "false",
+        description = "Skip tags outside the repository release scope without publishing.")
+    private boolean skipUnrelatedTags;
+
     @Option(names = "--tag", description = "Release tag such as v1.2.3.")
     private String tag;
 
@@ -147,6 +151,7 @@ final class PublishCommand extends AbstractCliCommand {
             option("tag", tag),
             flag("allow-dirty", allowDirty),
             flag("execute", execute),
+            flag("skip-unrelated-tags", skipUnrelatedTags),
             option("module", module),
             option("snapshot-build-stamp", snapshotBuildStamp),
             option("snapshot-version-mode", snapshotVersionMode),
@@ -155,6 +160,10 @@ final class PublishCommand extends AbstractCliCommand {
         PublishRequest request = PublishRequest.fromOptions(options, true);
         return runAutomationCommand("publish", request.format,
             () -> {
+                if (ReleaseTagSupport.skipUnrelatedTag(repoRoot(), request.tag, request.skipUnrelatedTags,
+                    "publish", request.execute, request.format, out())) {
+                    return;
+                }
                 BuildModelSupport.BuildModel model = BuildModelSupport.detect(repoRoot());
                 if (model != null && model.type == BuildModelSupport.BuildType.GRADLE) {
                     gradlePublishSupport().publish(request);
@@ -171,6 +180,10 @@ final class GradlePublishCommand extends AbstractCliCommand {
     @Option(names = "--snapshot", arity = "0..1", fallbackValue = "true", defaultValue = "false",
         description = "Publish the current snapshot instead of a release tag.")
     private boolean snapshot;
+
+    @Option(names = "--skip-unrelated-tags", arity = "0..1", fallbackValue = "true", defaultValue = "false",
+        description = "Skip tags outside the repository release scope without publishing.")
+    private boolean skipUnrelatedTags;
 
     @Option(names = "--tag", description = "Release tag such as v1.2.3.")
     private String tag;
@@ -207,6 +220,7 @@ final class GradlePublishCommand extends AbstractCliCommand {
             option("tag", tag),
             flag("allow-dirty", allowDirty),
             flag("execute", execute),
+            flag("skip-unrelated-tags", skipUnrelatedTags),
             option("module", module),
             option("snapshot-build-stamp", snapshotBuildStamp),
             option("snapshot-version-mode", snapshotVersionMode),

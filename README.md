@@ -342,6 +342,10 @@ GitLab-specific helpers:
 - [Use Cases](docs/use-cases.md)
 - [Use Cases (zh-CN)](docs/use-cases.zh-CN.md)
 
+## CI release tag protection
+
+`publish`, `gradle-publish`, and `gitlab-release` provide the opt-in `--skip-unrelated-tags true` flag. Independent-versioning repositories can skip whole-repository tags while retaining strict module release validation. Maven goals use `-Djavachanges.skipUnrelatedTags=true`. Enable the option on both publication and Release page creation. See the [GitLab CI/CD guide](docs/gitlab-ci-guide.md). This feature starts with `1.18.0-RELEASE`.
+
 ## License
 
 Apache-2.0

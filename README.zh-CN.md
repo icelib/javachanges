@@ -334,6 +334,10 @@ GitLab 相关辅助：
 - [Use Cases](docs/use-cases.md)
 - [Use Cases (zh-CN)](docs/use-cases.zh-CN.md)
 
+## CI 发布 tag 保护
+
+`publish`、`gradle-publish` 和 `gitlab-release` 提供默认关闭的 `--skip-unrelated-tags true`。独立定版仓库可以自动跳过整仓 tag，并继续严格校验模块发布。Maven goal 使用 `-Djavachanges.skipUnrelatedTags=true`。发包和 Release 页面创建应同时启用，详见 [GitLab CI/CD 指南](docs/gitlab-ci-guide.zh-CN.md)。该能力从 `1.18.0-RELEASE` 开始提供。
+
 ## License
 
 Apache-2.0
